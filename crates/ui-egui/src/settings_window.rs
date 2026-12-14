@@ -12,6 +12,7 @@ use crate::state::{CAMERA_SPEED_RANGE, LibraryLocation, Prefs};
 use crate::theme::{Tokens, caption};
 use crate::unavailable::NOT_AVAILABLE;
 use crate::widgets::icon_button;
+use crate::zoom_axis::ZoomAxis;
 
 mod settings_draft;
 #[cfg(not(target_arch = "wasm32"))]
@@ -46,6 +47,7 @@ const MAX_PAGE_HEIGHT_POINTS: f32 = 520.0;
 const WINDOW_CHROME_HEIGHT_POINTS: f32 = 112.0;
 // Leave room for the column gap, layout spacing and scroll bar
 const CONTENT_WIDTH_ALLOWANCE_POINTS: f32 = 32.0;
+pub(crate) const SETTINGS_WINDOW_ID: &str = "settings";
 /// The page buttons of the left column.
 const PAGE_BUTTON: egui::Vec2 = vec2(84.0, 80.0);
 const PAGE_ICON_SIZE: f32 = 44.0;
@@ -85,8 +87,10 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     crate::keymap::follow(&mut app.settings_bindings, &draft.keymap, ctx);
     let shortcut_conflict = crate::keymap::has_conflict(&app.settings_bindings);
 
-    crate::windows::window("settings", tr("Settings"), &mut open)
-        .default_size(vec2(content_width + frame_width, page_height + WINDOW_CHROME_HEIGHT_POINTS))
+    // OK and Cancel answer it, so the rest of the interface waits as for a dialog
+    let window = crate::windows::window(ctx, SETTINGS_WINDOW_ID, tr("Settings"), &mut open);
+    crate::held_dialog::HeldDialog::new(window, true)
+        .configure(|window| window.default_size(vec2(content_width + frame_width, page_height + WINDOW_CHROME_HEIGHT_POINTS)))
         .show(ctx, |ui| {
             // Measure the footer through layout, then let the pages use only what remains
             ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -350,7 +354,7 @@ fn row<R>(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui, egui::Id) -> R
 }
 
 /// A section caption with the space above it.
-fn section(ui: &mut Ui, title: &str) {
+pub(crate) fn section(ui: &mut Ui, title: &str) {
     ui.add_space(10.0);
     ui.label(caption(tr(title)));
     ui.add_space(2.0);
@@ -440,18 +444,19 @@ fn general(
         let selected = if prefs.language == SYSTEM_LANGUAGE {
             tr("Default (System Language)")
         } else {
-            LANGUAGES.iter().find(|l| l.code == prefs.language).map_or(tr("Default (System Language)"), |l| l.name)
+            LANGUAGES.iter().find(|language| language.code == prefs.language).map_or(tr("Default (System Language)"), |language| language.name)
         };
+
         egui::ComboBox::from_id_salt("settings_language")
             .width(CONTROL_WIDTH)
             .height(320.0)
             .selected_text(selected)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut prefs.language, SYSTEM_LANGUAGE.to_owned(), tr("Default (System Language)"));
-                for (l, ok) in LANGUAGES.iter().zip(drawable).filter(|(l, _)| crate::i18n::available(l.code)) {
-                    let item = egui::Button::selectable(l.code == prefs.language, if *ok { l.name } else { l.english });
-                    if ui.add_enabled(*ok, item).on_disabled_hover_text(tr("No font on this system can show this language")).clicked() {
-                        prefs.language = l.code.to_owned();
+                for (language, &can_display) in LANGUAGES.iter().zip(drawable).filter(|(language, _)| crate::i18n::available(language.code)) {
+                    let item = egui::Button::selectable(language.code == prefs.language, if can_display { language.name } else { language.english });
+                    if ui.add_enabled(can_display, item).on_disabled_hover_text(tr("No font on this system can show this language")).clicked() {
+                        prefs.language = language.code.to_owned();
                     }
                 }
             })
@@ -503,7 +508,7 @@ fn general(
         let toggle = ui.checkbox(&mut automatic, tr("Auto"));
         toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, toggle.enabled(), automatic, tr("Auto GPU memory budget")));
         toggle.on_hover_text(tr(
-            "This session uses the graphics driver's allocation limits. Auto frees cached layer inputs and retries when a GPU allocation fails. The budget in megabytes applies only to cached layer inputs. When the cache exceeds the budget, TextureCraft frees inputs from other texture sets, least recently used first. The active texture set keeps its inputs even if they exceed the budget.",
+            "This session uses the graphics driver's allocation limits. Auto frees cached layer inputs and retries when a GPU allocation fails. When the layer cache exceeds the selected budget, TextureCraft frees inputs from other texture sets, least recently used first. The active texture set keeps its inputs even if they exceed the budget. Compatible desktop texture exports use the CPU when their GPU working buffers exceed the selected budget.",
         ));
         prefs.gpu_memory_budget_mb = match (automatic, prefs.gpu_memory_budget_mb) {
             (true, _) => 0,
@@ -549,6 +554,20 @@ fn general(
             ui.checkbox(inverse, tr("Inverse direction"));
         });
     }
+
+    row(ui, tr("Zoom axis"), |ui, label| {
+        egui::ComboBox::from_id_salt("settings_zoom_axis")
+            .width(CONTROL_WIDTH)
+            .selected_text(tr(prefs.zoom_axis.label()))
+            .show_ui(ui, |ui| {
+                for axis in ZoomAxis::ALL {
+                    ui.selectable_value(&mut prefs.zoom_axis, axis, tr(axis.label()));
+                }
+            })
+            .response
+            .labelled_by(label)
+            .on_hover_text(tr("Choose the drag axis for the 3D view and the Zoom buttons in both views."));
+    });
 
     section(ui, n_("BAKING OPTIONS"));
     text_check(ui, n_("Save preprocessed scene files"), &mut prefs.save_preprocessed_scene_files);
@@ -607,13 +626,15 @@ fn general(
     row(ui, tr("Local cache budget (in MB)"), |ui, label| {
         ui.spacing_mut().item_spacing.x = 2.0;
 
-        // − halves the cap and goes back to Auto below 1 MB; + doubles it, starting from what the caches hold now
+        // Halving below 1 MiB restores Auto
         let smaller = ui.add(egui::Button::new("−").frame(false)).on_hover_text(tr("Smaller cache budget"));
         let name = format!("−, {}", tr("Smaller cache budget"));
         smaller.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
         if smaller.clicked() {
             prefs.cache_budget_mib = prefs.cache_budget_mib.map(|mib| mib / 2).filter(|&mib| mib > 0);
         }
+
+        // Start from current cache usage when leaving Auto
         let larger = ui.add(egui::Button::new("+").frame(false)).on_hover_text(tr("Larger cache budget"));
         let name = format!("+, {}", tr("Larger cache budget"));
         larger.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
