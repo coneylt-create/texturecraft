@@ -1,6 +1,6 @@
 //! A button, any modifiers and an optional held key in a shortcut profile.
 
-use craft_keymap::{Mods, Platform};
+use craft::keymap::{Mods, Platform};
 use egui::PointerButton::{Middle, Primary, Secondary};
 use egui::{Key, PointerButton};
 
@@ -56,9 +56,9 @@ impl Button {
     }
 
     /// Shift used to type a symbol is part of that symbol, just as in a keyboard shortcut
-    pub(super) fn normalized(mut self, layout: &craft_keymap::Layout) -> Self {
-        if let Some(key) = self.key.and_then(craft_keymap::Key::from_egui)
-            && let Some(chord) = layout.resolve(&craft_keymap::KeyInput::new(self.mods).with_typed(key))
+    pub(super) fn normalized(mut self, layout: &craft::keymap::Layout) -> Self {
+        if let Some(key) = self.key.and_then(craft::keymap::Key::from_egui)
+            && let Some(chord) = layout.resolve(&craft::keymap::KeyInput::new(self.mods).with_typed(key))
         {
             self.key = Some(chord.key.to_egui());
             self.mods = chord.mods;

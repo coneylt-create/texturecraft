@@ -24,12 +24,12 @@ impl Hold {
         Binding { id, group: "Viewport", label, default }
     }
 
-    pub(super) fn keys(map: &craft_keymap::Keymap) -> [Vec<craft_keymap::Chord>; Self::ALL.len()] {
+    pub(super) fn keys(map: &craft::keymap::Keymap) -> [Vec<craft::keymap::Chord>; Self::ALL.len()] {
         Self::ALL.map(|action| map.bindings(&CommandRef::new(action.binding().id)).iter().map(|binding| binding.trigger.chord).collect())
     }
 
-    pub(super) fn held(self, key: craft_keymap::Chord, input: &egui::InputState, platform: Platform, layout: &craft_keymap::Layout) -> bool {
-        let mut mods = craft_keymap::Mods::from_egui(&input.modifiers, platform);
+    pub(super) fn held(self, key: craft::keymap::Chord, input: &egui::InputState, platform: Platform, layout: &craft::keymap::Layout) -> bool {
+        let mut mods = craft::keymap::Mods::from_egui(&input.modifiers, platform);
         let expected = key.mods.effective(platform);
         // Shift can snap the stencil or the stroke being continued
         if matches!(self, Self::Stencil | Self::IgnoreStencil | Self::Resume) && !expected.shift {
@@ -38,7 +38,7 @@ impl Hold {
         input
             .keys_down
             .iter()
-            .filter_map(|key| craft_keymap::Key::from_egui(*key))
-            .any(|typed| layout.matches(&key, &craft_keymap::KeyInput::new(mods).with_typed(typed), platform))
+            .filter_map(|key| craft::keymap::Key::from_egui(*key))
+            .any(|typed| layout.matches(&key, &craft::keymap::KeyInput::new(mods).with_typed(typed), platform))
     }
 }

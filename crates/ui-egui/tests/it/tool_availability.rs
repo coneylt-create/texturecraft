@@ -87,20 +87,12 @@ fn a_fill_layer_greys_the_paint_tools_and_shows_its_own_properties() {
 
     select_fill_content(&mut harness, Tool::PolygonFill);
 
-<<<<<<< HEAD
     assert!(shelf_button_disabled(&harness, "Paint"));
     assert!(shelf_button_disabled(&harness, "Polygon fill"));
     assert!(!shelf_button_selected(&harness, "Polygon fill"), "the equipped tool doesn't show as selected while greyed");
     assert!(!shelf_button_disabled(&harness, "Geometry mask"));
     // The Properties tab is named for what it shows; its painted title may be elided in a narrow column
     assert!(harness.query_all_by_label("Properties - Fill").next().is_some(), "a fill layer shows its fill whatever the tool");
-=======
-    assert!(shelf_button_disabled(&harness, "Paint (1)"));
-    assert!(shelf_button_disabled(&harness, "Polygon fill (4)"));
-    assert!(!shelf_button_selected(&harness, "Polygon fill (4)"), "the equipped tool doesn't show as selected while greyed");
-    assert!(!shelf_button_disabled(&harness, "Geometry mask"));
-    assert!(shows_text(&harness, "Properties - Fill"), "a fill layer shows its fill whatever the tool");
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     assert!(!shows_text(&harness, "Size"), "a tool that can't act leaves the top bar");
 }
 
@@ -211,11 +203,7 @@ fn baking_keeps_three_greyed_tools_and_rendering_none() {
     for label in ["Paint", "Eraser", "Polygon fill"] {
         assert!(shelf_button_disabled(&harness, label), "{label}");
     }
-<<<<<<< HEAD
     assert!(!shelf_shows(&harness, "Path"));
-=======
-    assert!(harness.query_by_label("Path").is_none());
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
     harness.state_mut().ui.mode = Mode::Rendering;
     harness.run_steps(4);

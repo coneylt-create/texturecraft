@@ -2,7 +2,7 @@
 
 use super::{Hold, Keymap, button::Button};
 use crate::i18n::tr;
-use craft_keymap::{Mods, Platform};
+use craft::keymap::{Mods, Platform};
 use egui::PointerButton::{self, Middle, Primary, Secondary};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -79,7 +79,7 @@ impl Mouse {
         matches!(self, StencilRotate | StencilSnap | StencilMove | StencilScale)
     }
 
-    pub(super) fn bindings(self, keys: &Keymap, platform: Platform, holds: &[craft_keymap::Chord]) -> Vec<Button> {
+    pub(super) fn bindings(self, keys: &Keymap, platform: Platform, holds: &[craft::keymap::Chord]) -> Vec<Button> {
         let (id, _, button, mods) = self.spec(platform);
         if let Some(text) = keys.get(id) {
             return text.lines().filter_map(|line| Button::parse(line, platform)).collect();
@@ -114,7 +114,7 @@ impl Mouse {
         keys.into_iter().map(|key| key.text(Some(platform))).collect::<Vec<_>>().join(", ")
     }
 
-    pub(super) fn resolve(keys: &Keymap, platform: Platform, holds: &[craft_keymap::Chord]) -> [Vec<Button>; Self::ALL.len()] {
+    pub(super) fn resolve(keys: &Keymap, platform: Platform, holds: &[craft::keymap::Chord]) -> [Vec<Button>; Self::ALL.len()] {
         Self::ALL.map(|action| action.bindings(keys, platform, holds))
     }
 }

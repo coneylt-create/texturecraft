@@ -1,12 +1,8 @@
-//! Keyboard shortcuts: every menu item and every command a key can run, the user's
-<<<<<<< HEAD
-//! overrides (`UiState::keymap`, id → "Ctrl+Shift+E" or "" for unbound), conflict detection, and
-//! the catalog and overrides the runtime's key stage runs them with. Edit ▸ Settings ▸ Shortcuts
-//! edits them in the framework's shortcuts dialog (`settings_window::shortcuts_page`).
-=======
-//! overrides (one line per alternative or an empty value for unbound), conflict detection and
-//! the shortcut editor window (Help ▸ Shortcuts list) and the Edit ▸ Settings ▸ Shortcuts page.
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+//! Keyboard and mouse shortcuts: every menu item and every command a key can run, the user's overrides
+//! (`UiState::keymap`, id → one line per alternative, "Ctrl+Shift+E" or a mouse button "Alt+K+LMB", or "" for
+//! unbound), conflict detection, the catalog and overrides the runtime's key stage runs them with, the mouse gestures
+//! and hold keys of the viewports. Edit ▸ Settings ▸ Shortcuts edits them in the framework's shortcuts dialog
+//! (`settings_window::shortcuts_page`).
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,17 +14,8 @@ use craft::ui::runtime::commands::{AppCatalog, ChromeCommand, CommandSet as _, N
 use craft::ui::shell::ScreenModeCommands;
 use egui::{Key, KeyboardShortcut, Modifiers};
 
-<<<<<<< HEAD
 use crate::i18n::{tr, trf};
 use crate::menus::CATALOG;
-=======
-use crate::TextureCraftApp;
-use crate::i18n::{n_, tr, trf};
-use crate::menus::CATALOG;
-use crate::theme::Tokens;
-use crate::unavailable::NOT_AVAILABLE;
-use crate::widgets::{icon_button, section};
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
 mod action;
 mod button;
@@ -40,8 +27,10 @@ mod route;
 mod routing;
 pub(crate) use hold::Hold;
 pub(crate) use mouse::Mouse;
+pub(crate) use routing::in_input_order;
 mod shortcut_list_entry;
 
+use button::Button;
 use shortcut_list_entry::ShortcutListEntry;
 
 pub type Keymap = BTreeMap<String, String>;
@@ -86,21 +75,12 @@ pub const REFERENCE_ACTIONS: [Binding; 7] = [
     },
     Binding { id: "ui.geometry.exclude", group: "Viewport", label: "Hide excluded geometry", default: Some("Alt+H") },
 ];
-
-<<<<<<< HEAD
-/// The shortcut list's first rows, in the reference's order. The `>` and `<` of the reference are
-/// the shifted Period and Comma keys.
-=======
-fn unavailable_before(id: &str) -> impl Iterator<Item = &'static Binding> + '_ {
-    let reference = REFERENCE_ACTIONS.iter().filter(move |row| id == if row.id == "ui.warpEdit" { "ui.manipulator.translate" } else { "file.reimportMesh" });
-    reference.chain(NOT_AVAILABLE_ACTIONS.iter().filter(move |(before, _)| *before == id).map(|(_, row)| row))
-}
-
 pub(crate) const fn quit_shortcut(mac: bool) -> &'static str {
     if mac { "Ctrl+Q" } else { "Alt+F4" }
 }
 
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+/// The shortcut list's first rows, in the reference's order. The `>` and `<` of the reference are
+/// the shifted Period and Comma keys.
 const LISTED_SHORTCUTS: &[ShortcutListEntry] = &[
     ShortcutListEntry::new("window.toggle_panels", "Hide UI", Some("Tab")),
     ShortcutListEntry::new("edit.undo", "Undo", Some("Ctrl+Z")),
@@ -156,12 +136,10 @@ const LISTED_SHORTCUTS: &[ShortcutListEntry] = &[
     ShortcutListEntry::new("ui.resetPanelLayout", "Reset panel layout", None),
     ShortcutListEntry::new("ui.navButtons", "Navigation buttons", None),
     ShortcutListEntry::new("ui.uvChecker", "UV checker", None),
-    ShortcutListEntry::new("brush.sizeDown", "Brush size down", Some("OpenBracket")),
-    ShortcutListEntry::new("brush.sizeUp", "Brush size up", Some("CloseBracket")),
 ];
 
 /// The listed rows that neither the menu catalog nor the engine's commands give a group, with their group.
-const LISTED_GROUPS: [(&str, &str); 2] = [("brush.sizeDown", "Tools"), ("brush.sizeUp", "Tools")];
+const LISTED_GROUPS: [(&str, &str); 2] = [("ui.brush.smaller", "Tools"), ("ui.brush.larger", "Tools")];
 
 /// Ids a saved keymap may still use, as (saved id, the id it stands for).
 const RETIRED_IDS: [(&str, &str); 1] = [("ui.hideUi", "window.toggle_panels")];
@@ -184,8 +162,8 @@ fn menu_group(menu: &'static str, id: &str) -> &'static str {
     if menu.is_empty() { group_of(id) } else { menu }
 }
 
-/// Every bindable item: the menu catalog, then every command that has a default shortcut or that
-/// a key can run (see [`texturecraft_engine::CommandSpec::bindable`]).
+/// Every bindable item: the listed rows, the menu catalog, every command that has a default shortcut or that a key can
+/// run (see [`texturecraft_engine::CommandSpec::bindable`]), then the viewports' hold keys.
 pub fn bindings() -> &'static [Binding] {
     static ALL: std::sync::OnceLock<Vec<Binding>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
@@ -312,18 +290,13 @@ pub fn format_shortcut(sc: &KeyboardShortcut) -> String {
     s
 }
 
-<<<<<<< HEAD
 /// The function TextureCraft does not have yet whose listed key is `chord`: that key stays taken
 /// although nothing runs it, so a shortcut on it is a conflict and the shortcuts dialog refuses it.
 pub(crate) fn reserved_by(chord: Chord) -> Option<&'static Binding> {
     NOT_AVAILABLE_ACTIONS.iter().map(|(_, row)| row).find(|row| row.default.and_then(parse) == Some(chord))
 }
 
-const REDO_COMMAND_ID: &str = "edit.redo";
-const ALTERNATE_REDO_SHORTCUT: Chord = Chord::new(Mods { shift: true, ..Mods::CMD }, craft::keymap::Key::Z);
-=======
-const BAKE_SHORTCUT: Chord = Chord::new(Mods { shift: true, ..Mods::CMD }, craft_keymap::Key::B);
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+const BAKE_SHORTCUT: Chord = Chord::new(Mods { shift: true, ..Mods::CMD }, craft::keymap::Key::B);
 
 /// A user binding takes precedence over a newly introduced key or an alternate.
 fn unclaimed(overrides: &Overrides, platform: Platform, chord: Chord) -> bool {
@@ -370,36 +343,25 @@ fn yields_to_saved(id: &str) -> bool {
         || id.starts_with("tool.clone.")
         || matches!(id, "ui.soloTextureSet" | "ui.toggleSymmetry" | "ui.toggleLazy" | "ui.brush.smaller" | "ui.brush.larger" | "file.close" | "ui.quit")
 }
-
-<<<<<<< HEAD
 /// The catalog for craft-keymap in `bindings()` order, with each label in the interface language.
 /// The first listed command wins a shared shortcut in one scope; a menu item's panel scope wins over the
-/// app scope inside its instance.
-pub(crate) fn catalog(alternate_redo: Option<Chord>) -> Vec<CommandDef> {
+/// app scope inside its instance. A default that yields to the stored shortcuts (`yields_to_saved`) and an
+/// alternate default are left out while a stored shortcut of another item holds their chord.
+pub(crate) fn catalog(stored: &Overrides, platform: Platform) -> Vec<CommandDef> {
     bindings()
         .iter()
         .map(|binding| {
             let mut command = CommandDef::new(binding.id, tr(binding.label), home_scope(binding.id));
-            if let Some(chord) = binding.default.and_then(parse) {
-                command = command.with_default(craft::keymap::Binding::new(chord));
-=======
-/// The catalog for craft-keymap in `bindings()` order. The first listed command wins a shared shortcut.
-fn catalog(overrides: &Overrides, platform: Platform) -> Vec<CommandDef> {
-    bindings()
-        .iter()
-        .map(|binding| {
-            let mut command = CommandDef::new(binding.id, binding.label, Scope::app());
             if let Some(chord) = default_for(binding, platform).and_then(parse)
                 && (!yields_to_saved(binding.id)
-                    || (unclaimed(overrides, platform, chord)
+                    || (unclaimed(stored, platform, chord)
                         // The layout also accepts + for a saved = key.
-                        && (chord.key != craft_keymap::Key::Plus || unclaimed(overrides, platform, Chord::new(Mods::NONE, craft_keymap::Key::Equals)))))
+                        && (chord.key != craft::keymap::Key::Plus || unclaimed(stored, platform, Chord::new(Mods::NONE, craft::keymap::Key::Equals)))))
             {
-                command = command.with_default(craft_keymap::Binding::new(chord));
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+                command = command.with_default(craft::keymap::Binding::new(chord));
             }
             if let Some(chord) = alternate_for(binding.id)
-                && unclaimed(overrides, platform, chord)
+                && unclaimed(stored, platform, chord)
             {
                 command = command.with_default(craft::keymap::Binding::new(chord));
             }
@@ -437,23 +399,20 @@ pub(crate) fn current_id(id: &str) -> &str {
     RETIRED_IDS.iter().find(|(retired, _)| *retired == id).map_or(id, |(_, current)| *current)
 }
 
-/// The stored shortcuts as craft-keymap overrides ("" = no shortcut). An entry under a retired id
+/// The stored keyboard shortcuts as craft-keymap overrides (no line = no shortcut). The mouse lines of an entry and
+/// the `mouse.*` gestures are not keys: [`Mouse::resolve`] and [`Bindings`] read them. An entry under a retired id
 /// counts for its current id, unless the keymap also holds one under the current id.
 fn stored_overrides(keymap: &Keymap) -> Overrides {
     let mut out = Overrides::new();
     for (id, text) in keymap {
-<<<<<<< HEAD
+        if id.starts_with("mouse.") {
+            continue;
+        }
         let current = current_id(id);
         if current != id && keymap.contains_key(current) {
             continue;
         }
-        let texts = if text.is_empty() { Vec::new() } else { vec![override_text(text)] };
-=======
-        if id.starts_with("mouse.") {
-            continue;
-        }
-        let texts = text.lines().filter(|line| button::Button::parse(line, Platform::Mac).is_none()).map(override_text).collect();
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+        let texts = text.lines().filter(|line| Button::parse(line, Platform::Mac).is_none()).map(override_text).collect();
 
         // The shared keymap enforces its storage limits here
         let _ = out.insert(current, texts);
@@ -461,7 +420,6 @@ fn stored_overrides(keymap: &Keymap) -> Overrides {
     out
 }
 
-<<<<<<< HEAD
 /// The overrides the runtime's key stage receives: the stored shortcuts, and no key for the
 /// framework commands whose default keys TextureCraft's own table holds. Ctrl+Q is `ui.quit` and F6
 /// is `camera.orthographic` (Shift+F6 stays free for it), so the framework's quit and pane moves are
@@ -483,14 +441,6 @@ pub(crate) fn overrides(keymap: &Keymap) -> Overrides {
         }
     }
     out
-=======
-/// The keymap with `keymap`'s shortcuts for `platform`.
-fn resolved(keymap: &Keymap, platform: Platform) -> craft_keymap::Keymap {
-    let overrides = overrides(keymap);
-    let commands = catalog(&overrides, platform);
-
-    craft_keymap::Keymap::new(commands, Scopes::new(), platform).with_overrides(overrides).with_delete_keys(craft_keymap::DeleteKeys::Apart)
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 }
 
 /// The craft-keymap map of `commands` with the stored shortcuts `stored`.
@@ -501,17 +451,19 @@ fn keymap_of(commands: Vec<CommandDef>, stored: Overrides, platform: Platform) -
 /// The keymap with `keymap`'s shortcuts for `platform`.
 pub(crate) fn resolved(keymap: &Keymap, platform: Platform) -> craft::keymap::Keymap {
     let stored = stored_overrides(keymap);
-    let commands = catalog(alternate_redo_shortcut(&stored, platform));
+    let commands = catalog(&stored, platform);
     keymap_of(commands, stored, platform)
 }
 
 /// Writes the shortcuts of `keymap`, as the shortcuts dialog edited it, back into the stored
 /// shortcuts `draft` (the inverse of [`resolved`]): an item without an override gets its default
 /// (no entry), an empty override is "" and a binding is its text in the app's notation. Only the
-/// items whose shortcuts changed are written, so an entry nobody touched keeps its stored text.
+/// items whose shortcuts changed are written, so an entry nobody touched keeps its stored text. The dialog edits
+/// keys only: an entry's mouse lines stay, after its keys (its default key when the dialog reset it).
 pub(crate) fn stored_from(keymap: &craft::keymap::Keymap, draft: &mut Keymap) {
     let before = stored_overrides(draft);
     let after = keymap.overrides();
+    let platform = keymap.platform();
     for binding in bindings() {
         let edited = after.get(binding.id);
         if edited == before.get(binding.id) {
@@ -521,66 +473,51 @@ pub(crate) fn stored_from(keymap: &craft::keymap::Keymap, draft: &mut Keymap) {
         for (retired, _) in RETIRED_IDS.iter().filter(|(_, current)| *current == binding.id) {
             draft.remove(*retired);
         }
-        match edited {
-            None => {
+        let buttons: Vec<String> = draft
+            .get(binding.id)
+            .map(|text| text.lines().filter(|line| Button::parse(line, platform).is_some()).map(str::to_owned).collect())
+            .unwrap_or_default();
+        let keys: Vec<String> = match edited {
+            None if buttons.is_empty() => {
                 draft.remove(binding.id);
+                continue;
             }
+            None => default_for(binding, platform).map(str::to_owned).into_iter().collect(),
             // The dialog holds one binding per command (`shortcuts::Options::bindings_per_command`)
-            Some(texts) => {
-                draft.insert(binding.id.to_owned(), texts.first().map(|text| app_text(text)).unwrap_or_default());
-            }
-        }
+            Some(texts) => texts.first().map(|text| app_text(text)).into_iter().collect(),
+        };
+        draft.insert(binding.id.to_owned(), keys.into_iter().chain(buttons).collect::<Vec<_>>().join("\n"));
     }
 }
 
-/// The resolved keymap of the stored shortcuts, and what the runtime's key stage receives, built
-/// together from the same inputs: the stored shortcuts, the platform and the interface language.
+/// The resolved keymap of the stored shortcuts, what the runtime's key stage receives, the viewports' mouse gestures
+/// and hold keys, and the mouse buttons bound to commands, built together from the same inputs: the stored shortcuts,
+/// the platform and the interface language.
 pub struct Bindings {
     stored: Keymap,
-<<<<<<< HEAD
     language: &'static str,
     map: craft::keymap::Keymap,
     overrides: Arc<Overrides>,
     catalog: Option<AppCatalog>,
-=======
-    map: craft_keymap::Keymap,
-    dispatcher: Dispatcher,
-    mouse: [Vec<button::Button>; Mouse::ALL.len()],
-    routing: routing::Routing,
-    commands: Vec<(button::Button, &'static str)>,
+    mouse: [Vec<Button>; Mouse::ALL.len()],
     holds: [Vec<Chord>; Hold::ALL.len()],
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+    /// The mouse buttons bound to commands, with the command each runs.
+    commands: Vec<(Button, &'static str)>,
+    routing: routing::Routing,
+    layout: Layout,
     conflicts: OnceLock<BTreeMap<&'static str, &'static Binding>>,
 }
 
 impl Default for Bindings {
     fn default() -> Bindings {
-<<<<<<< HEAD
         Bindings::built(&Keymap::new(), Platform::current(), crate::i18n::current().code)
-=======
-        let stored = Keymap::new();
-        let map = resolved(&stored, Platform::current());
-
-        let holds = Hold::keys(&map);
-        Bindings {
-            mouse: Mouse::resolve(&stored, map.platform(), &holds[Hold::Stencil as usize]),
-            routing: routing::Routing::default(),
-            commands: Vec::new(),
-            stored,
-            holds,
-            map,
-            dispatcher: Dispatcher::default(),
-            conflicts: OnceLock::new(),
-        }
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     }
 }
 
 impl Bindings {
-<<<<<<< HEAD
     fn built(keymap: &Keymap, platform: Platform, language: &'static str) -> Bindings {
         let stored = stored_overrides(keymap);
-        let commands = catalog(alternate_redo_shortcut(&stored, platform));
+        let commands = catalog(&stored, platform);
 
         // The runtime rebuilds its keymap when the generation changes, so it covers every input of the rows
         let mut hasher = DefaultHasher::new();
@@ -596,22 +533,47 @@ impl Bindings {
             }
         };
 
+        let map = keymap_of(commands, stored, platform);
+        let holds = Hold::keys(&map);
+        let mut mouse = Mouse::resolve(keymap, platform, &holds[Hold::Stencil as usize]);
+        let mut buttons = Vec::new();
+        for binding in bindings() {
+            let Some(text) = keymap.get(binding.id) else { continue };
+            for button in text.lines().filter_map(|key| Button::parse(key, platform)) {
+                if button.is_plain_left() {
+                    // A previous recorder could move the only paint gesture to a command
+                    if mouse.iter().all(|gestures| !gestures.contains(&button)) {
+                        mouse[Mouse::Tool as usize].push(button);
+                    }
+                } else {
+                    buttons.push((button, binding.id));
+                }
+            }
+        }
+
         Bindings {
             stored: keymap.clone(),
             language,
-            map: keymap_of(commands, stored, platform),
+            map,
             overrides: Arc::new(overrides(keymap)),
             catalog,
+            mouse,
+            holds,
+            commands: buttons,
+            routing: routing::Routing::default(),
+            layout: Layout::new(),
             conflicts: OnceLock::new(),
         }
     }
 
     /// Follows the stored shortcuts, the platform and the interface language; a no-op while none
-    /// changed, so the runtime keeps its keymap.
+    /// changed, so the runtime keeps its keymap. A mouse press in progress keeps its gesture.
     pub(crate) fn sync(&mut self, keymap: &Keymap, platform: Platform) {
         let language = crate::i18n::current().code;
         if self.stored != *keymap || self.map.platform() != platform || self.language != language {
+            let routing = std::mem::take(&mut self.routing);
             *self = Bindings::built(keymap, platform, language);
+            self.routing = routing;
         }
     }
 
@@ -629,34 +591,6 @@ impl Bindings {
     /// when the runtime refused it (the error is logged).
     pub(crate) fn catalog(&self) -> Option<AppCatalog> {
         self.catalog.clone()
-    }
-
-    /// Refresh browser capture from the same bindings the runtime runs.
-=======
-    /// Follows the stored shortcuts and the platform; a no-op while neither changed.
-    pub(crate) fn sync(&mut self, keymap: &Keymap, platform: Platform) {
-        if self.stored != *keymap || self.map.platform() != platform {
-            self.stored = keymap.clone();
-            self.map = resolved(keymap, platform);
-            self.holds = Hold::keys(&self.map);
-            self.mouse = Mouse::resolve(keymap, platform, &self.holds[Hold::Stencil as usize]);
-            self.commands.clear();
-            for binding in bindings() {
-                if let Some(text) = keymap.get(binding.id) {
-                    for button in text.lines().filter_map(|key| button::Button::parse(key, platform)) {
-                        if button.is_plain_left() {
-                            // A previous recorder could move the only paint gesture to a command
-                            if self.mouse.iter().all(|gestures| !gestures.contains(&button)) {
-                                self.mouse[Mouse::Tool as usize].push(button);
-                            }
-                        } else {
-                            self.commands.push((button, binding.id));
-                        }
-                    }
-                }
-            }
-            self.conflicts.take();
-        }
     }
 
     pub(crate) fn mouse(&self, action: Mouse, held: egui::Modifiers) -> bool {
@@ -690,7 +624,7 @@ impl Bindings {
         if matches!(active, Mouse::StencilRotate | Mouse::StencilSnap) && shift != chord.mods.shift {
             chord.mods.shift = shift;
             let other = if active == Mouse::StencilSnap { Mouse::StencilRotate } else { Mouse::StencilSnap };
-            if self.mouse[other as usize].contains(&chord.normalized(self.dispatcher.layout())) {
+            if self.mouse[other as usize].contains(&chord.normalized(&self.layout)) {
                 return Some(other);
             }
         }
@@ -699,49 +633,21 @@ impl Bindings {
     }
 
     pub(crate) fn holding(&self, hold: Hold, input: &egui::InputState) -> bool {
-        self.holds[hold as usize].iter().any(|key| hold.held(*key, input, self.map.platform(), self.dispatcher.layout()))
+        self.holds[hold as usize].iter().any(|key| hold.held(*key, input, self.map.platform(), &self.layout))
     }
 
-    /// Refresh browser capture from the same bindings used for dispatch.
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+    /// Refresh browser capture from the same bindings the runtime runs.
     #[cfg(any(test, target_arch = "wasm32"))]
     pub(crate) fn sync_captured(&self) {
         refresh_captured(&self.stored, self.map.platform(), || captured_alternates(&self.map));
-    }
-
-<<<<<<< HEAD
-    /// The first conflicting action for each shortcut, computed only when a checker needs it. The shortcuts dialog
-    /// marks the rows itself; this is what the Settings window's OK and its error read.
-=======
-    /// The ids of the commands this frame's key presses run, in press order. The presses are
-    /// removed from the input.
-    pub(crate) fn dispatch(&mut self, input: &mut egui::InputState) -> Vec<String> {
-        let commands = self.dispatcher.dispatch_filtered(input, &self.map, &self.routing.commands, |_| true);
-        self.routing.commands.clear();
-        commands
-    }
-
-    /// The id of the command a key press outside the main window runs. The press is matched as
-    /// the main window's presses are.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn command_of(&self, press: &Event) -> Option<String> {
-        let input = KeyInput::from_egui(press, self.map.platform())?;
-        craft_keymap::Matcher::single(self.dispatcher.layout(), &self.map, &input, &Active::NONE, &[]).map(|hit| hit.command.id)
-    }
-
-    #[cfg(any(target_os = "macos", test))]
-    pub(crate) fn menu_keymap(&self) -> &craft_keymap::Keymap {
-        &self.map
-    }
-
-    pub(crate) fn menu_shortcut(&self, id: &str) -> Option<String> {
-        self.map.shown_chord(&CommandRef::new(id)).map(|chord| chord.display(self.map.platform()))
     }
 
     fn displaced_default(&self, id: &str) -> bool {
         yields_to_saved(id) && !self.stored.contains_key(id) && self.map.shown_chord(&CommandRef::new(id)).is_none()
     }
 
+    /// The shortcut text of item `id` for menus, buttons and tooltips; none while a stored shortcut of another item
+    /// displaced its default.
     pub(crate) fn hint(&self, id: &str) -> Option<Cow<'_, str>> {
         if self.displaced_default(id) {
             return None;
@@ -751,6 +657,7 @@ impl Bindings {
         shortcut_of_for(&self.stored, id, platform).map(|key| display_for(key, platform))
     }
 
+    /// "Label (Shortcut)" for a button's tooltip.
     pub(crate) fn tip(&self, label: &str, id: &str) -> String {
         match self.hint(id) {
             Some(key) => format!("{label} ({key})"),
@@ -758,42 +665,8 @@ impl Bindings {
         }
     }
 
-    /// The shortcut a press records: the chord it runs, keeping the held Ctrl and Cmd as they are.
-    fn recorded(&self, press: &Event, key: Key, modifiers: Modifiers, platform: Platform) -> KeyboardShortcut {
-        let chord = KeyInput::from_egui(press, platform).and_then(|input| self.dispatcher.layout().resolve(&input));
-        match chord {
-            Some(chord) => KeyboardShortcut::new(Modifiers { shift: chord.mods.shift, ..modifiers }, chord.to_egui_shortcut().logical_key),
-            None => KeyboardShortcut::new(modifiers, key),
-        }
-    }
-
-    /// Whether a Shift-only Cut or Paste, read as Shift+Delete or Shift+Insert, runs nothing.
-    pub(crate) fn shift_clipboard_is_free(&self, event: &Event) -> bool {
-        let key = match event {
-            Event::Cut => craft_keymap::Key::Delete,
-            Event::Paste(_) => craft_keymap::Key::Insert,
-            _ => return false,
-        };
-        matches!(self.map.lookup(&Chord::new(Mods::SHIFT, key), false, &Active::NONE), Lookup::None)
-    }
-
-    /// The standalone summary includes alternate defaults.
-    fn editor_text<'a>(&self, binding: &Binding, text: &'a str) -> Cow<'a, str> {
-        let platform = self.map.platform();
-        if self.displaced_default(binding.id) {
-            return Cow::Borrowed("");
-        }
-        if alternate_for(binding.id).is_some() {
-            let keys = self.map.bindings(&CommandRef::new(binding.id));
-            if keys.len() > 1 {
-                return Cow::Owned(keys.iter().map(|key| key.trigger.display(platform)).collect::<Vec<_>>().join(", "));
-            }
-        }
-        display_for(text, platform)
-    }
-
-    /// The first conflicting action for each shortcut, computed only when an editor needs it.
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+    /// The first conflicting action for each shortcut, computed only when a checker needs it. The shortcuts dialog
+    /// marks the rows itself; this is what the Settings window's OK and its error read.
     fn conflicts(&self) -> &BTreeMap<&'static str, &'static Binding> {
         self.conflicts.get_or_init(|| bindings().iter().filter_map(|binding| self.find_conflict(binding).map(|other| (binding.id, other))).collect())
     }
@@ -804,16 +677,8 @@ impl Bindings {
             return bindings().iter().find(|x| x.id == clash.b.0.id);
         }
 
-<<<<<<< HEAD
-        reserved_by(parse(shortcut(&self.stored, b)?)?)
-=======
-        // Keep the existing reserved shortcuts for paused computation and animation
-        let keys = self.map.bindings(&CommandRef::new(b.id));
-        NOT_AVAILABLE_ACTIONS
-            .iter()
-            .map(|(_, row)| row)
-            .find(|row| row.default.and_then(parse).is_some_and(|reserved| keys.iter().any(|key| key.trigger.chord == reserved)))
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+        // The reserved keys of paused computation and animation count against every key of the item
+        self.map.bindings(&CommandRef::new(b.id)).iter().find_map(|key| reserved_by(key.trigger.chord))
     }
 }
 
@@ -839,15 +704,10 @@ pub fn sync_captured(keymap: &Keymap) {
     refresh_captured(keymap, platform, || captured_alternates(&resolved(keymap, platform)));
 }
 
-<<<<<<< HEAD
-fn alternate_is_bound(map: &craft::keymap::Keymap) -> bool {
-    !matches!(map.lookup(&ALTERNATE_REDO_SHORTCUT, false, &Active::NONE), Lookup::None)
-=======
 const CAPTURE_ALTERNATES: [Chord; 1] = [BAKE_SHORTCUT];
 
-fn captured_alternates(map: &craft_keymap::Keymap) -> [bool; 1] {
+fn captured_alternates(map: &craft::keymap::Keymap) -> [bool; 1] {
     CAPTURE_ALTERNATES.map(|key| !matches!(map.lookup(&key, false, &Active::NONE), Lookup::None))
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 }
 
 fn refresh_captured(keymap: &Keymap, platform: Platform, alternate_bound: impl FnOnce() -> [bool; 1]) {
@@ -897,48 +757,6 @@ pub fn captured(mods: Modifiers, key: Key) -> bool {
     })
 }
 
-<<<<<<< HEAD
-/// The mouse shortcuts of the viewports the reference lists on its Shortcuts page, as (action,
-/// binding). The viewports read these gestures from code, so the rows are shown and not editable.
-pub const MOUSE_SHORTCUTS: [(&str, &str); 9] = [
-    ("Use tool", "Left"),
-    ("Camera rotate", "Alt+Left"),
-    ("Camera snap rotate", "Alt+Shift+Left"),
-    ("Camera translate", "Alt+Middle"),
-    ("Camera translate (alt.)", "Ctrl+Alt+Left"),
-    ("Camera zoom", "Alt+Right"),
-    ("Rotate environment", "Shift+Right"),
-    ("Auto focus", "Ctrl+Middle"),
-    ("Context menu", "Right"),
-];
-
-/// The hold-key modifiers the reference lists on its Shortcuts page, as (action, key); not editable yet.
-pub const MODIFIER_SHORTCUTS: [(&str, &str); 2] = [("Ignore stencil mask", "N"), ("Resume previous stroke", "A")];
-=======
-const CAPTURE: &str = "keymap_capture";
-const SHORTCUTS_WINDOW_ID: &str = "keyboard_shortcuts";
-/// The binding Settings > Shortcuts waits a key combination for.
-const SETTINGS_CAPTURE: &str = "settings_keymap_capture";
-
-/// Whether the editor is waiting for a key combination (global shortcuts pause meanwhile).
-pub fn capturing(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<usize>(Id::unique(CAPTURE)).is_some() || d.get_temp::<capture::Capture>(Id::unique(SETTINGS_CAPTURE)).is_some())
-}
-
-/// Tests: the Shortcuts editor waits for a key combination.
-#[cfg(all(test, not(target_arch = "wasm32")))]
-pub(crate) fn start_capture(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(Id::unique(CAPTURE), 0usize));
-}
-
-/// Settings > Shortcuts stops waiting for a key combination (another page, OK or Cancel).
-pub(crate) fn stop_settings_capture(ctx: &egui::Context) {
-    ctx.data_mut(|d| {
-        d.remove::<capture::Capture>(Id::unique(SETTINGS_CAPTURE));
-        d.remove::<Option<button::Button>>(Id::unique(SETTINGS_CAPTURE).with("button"));
-    });
-}
-
 /// The reference's shortcut text of `text`: `>` and `<` are the shifted Period and Comma keys.
 pub fn shown(text: &str) -> Cow<'_, str> {
     display_for(text, Platform::current())
@@ -957,21 +775,6 @@ fn display_for(text: &str, platform: Platform) -> Cow<'_, str> {
     }
 }
 
-// A developer build may have no font for the Mac key symbols
-fn settings_shortcut<'a>(ctx: &egui::Context, text: &'a str, platform: Platform) -> Cow<'a, str> {
-    let label = display_for(text, platform);
-    if platform.is_mac()
-        && !label.is_ascii()
-        && !ctx.fonts_mut(|fonts| fonts.has_glyphs(&egui::FontId::default(), &label))
-        && let Some(chord) = parse(text)
-    {
-        return Cow::Owned(chord.spoken(platform));
-    }
-
-    label
-}
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
-
 /// Whether the shortcuts in `edited` (kept in step with the working copy) have an item that
 /// shares its shortcut with another.
 pub(crate) fn has_conflict(edited: &Bindings) -> bool {
@@ -980,287 +783,18 @@ pub(crate) fn has_conflict(edited: &Bindings) -> bool {
 
 /// Follow `keymap` with the checker of the Settings window.
 pub(crate) fn follow(edited: &mut Bindings, keymap: &Keymap, ctx: &egui::Context) {
-<<<<<<< HEAD
     edited.sync(keymap, craft::keymap::egui::platform(ctx));
 }
 
 /// The mouse gestures and hold keys of the viewports, as (gesture, what it does) rows for the
-/// shortcuts dialog. The hold keys come from the constants the viewport reads, so a rebound hold key
-/// is named from the same constant.
-pub fn fixed_gestures() -> Vec<(String, String)> {
-    let stencil = crate::viewport::STENCIL_KEY.name();
-    let clone = crate::viewport::CLONE_SOURCE_KEY.name();
-    let pick = crate::viewport::PICK_LAYER_KEY.name();
-    let keyed = |template: &str| trf(template, &[("key", &stencil)]);
-    vec![
-        (tr("Alt + LMB drag").into(), tr("Orbit").into()),
-        (tr("Alt + Shift + LMB drag").into(), tr("Camera snap rotate").into()),
-        (tr("RMB drag").into(), tr("Orbit (3D view)").into()),
-        (tr("MMB drag / Alt + MMB").into(), tr("Pan").into()),
-        (tr("Wheel / Alt + RMB drag").into(), tr("Zoom").into()),
-        (tr("Shift + RMB drag").into(), tr("Turn the environment light (3D view)").into()),
-        (tr("LMB").into(), tr("Paint with the current tool").into()),
-        (tr("Shift + LMB").into(), tr("Paint a straight line from where the last stroke ended").into()),
-        (tr("Ctrl + Shift + LMB").into(), tr("Draw snapped straight lines").into()),
-=======
-    edited.sync(keymap, craft_keymap::egui::platform(ctx));
-}
-
-/// Align labels and bindings at the same leading edge across all shortcut sections.
-fn cell<R>(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    ui.allocate_ui_with_layout(vec2(width, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.set_min_width(width);
-        add(ui)
-    })
-    .inner
-}
-
-fn action_cell(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    cell(ui, 300.0, |ui| ui.add(egui::Label::new(tr(label)).truncate()))
-}
-
-/// Settings > Shortcuts: actions, mouse shortcuts, held modifiers, a read-only reference and
-/// "Reset all to default". An action row has its name, its shortcut in `keymap`, a pencil that
-/// waits for the new key combination (Esc cancels, Delete clears the shortcut) and a warning
-/// naming the other action on the same shortcut. `recorder` reads the pressed keys as the app's
-/// shortcuts do; `edited` follows `keymap` to show shared shortcuts.
-pub(crate) fn actions_page(ui: &mut egui::Ui, keymap: &mut Keymap, recorder: &Bindings, edited: &mut Bindings) {
-    let ctx = ui.ctx().clone();
-    let capture_id = Id::unique(SETTINGS_CAPTURE);
-    let mut capture = if ui.is_enabled() { capture::Capture::read(&ctx, keymap, recorder, edited) } else { ctx.data(|data| data.get_temp(capture_id)) };
-    follow(edited, keymap, &ctx);
-
-    let locked_pencil = |ui: &mut egui::Ui, action: &str, reason: &str| {
-        let edit = trf("Edit the shortcut of {item}", &[("item", &tr(action))]);
-        ui.add_enabled_ui(false, |ui| icon_button(ui, ic::PENCIL_SIMPLE, &edit, false, 20.0)).inner.on_disabled_hover_text(tr(reason));
-    };
-    let locked_row = |ui: &mut egui::Ui, action: &str, binding: &str, reason: &str| {
-        ui.horizontal(|ui| {
-            action_cell(ui, action);
-            cell(ui, 130.0, |ui| {
-                ui.label(binding);
-            });
-            locked_pencil(ui, action, reason);
-        });
-    };
-
-    crate::settings_window::section(ui, n_("ACTIONS"));
-    for b in bindings() {
-        for row in unavailable_before(b.id) {
-            locked_row(
-                ui,
-                row.label,
-                settings_shortcut(&ctx, default_for(row, edited.map.platform()).unwrap_or(""), edited.map.platform()).as_ref(),
-                NOT_AVAILABLE,
-            );
-        }
-        if b.id == Hold::PickLayer.binding().id {
-            crate::settings_window::section(ui, n_("MOUSE SHORTCUTS"));
-            for action in Mouse::ALL {
-                editor::row(ui, keymap, edited, action::Action::Mouse(action), &mut capture);
-            }
-            crate::settings_window::section(ui, n_("MODIFIERS SHORTCUTS"));
-        }
-        editor::row(ui, keymap, edited, action::Action::Command(b), &mut capture);
-    }
-
-    crate::settings_window::section(ui, n_("REFERENCE"));
-    ui.horizontal(|ui| {
-        action_cell(ui, "Camera zoom (wheel)");
-        ui.label(tr("Wheel"));
-    });
-
-    ui.add_space(12.0);
-    if ui.button(tr("Reset all to default")).clicked() {
-        keymap.clear();
-        capture = None;
-        follow(edited, keymap, &ctx);
-    }
-
-    ctx.data_mut(|d| match capture {
-        Some(i) => {
-            d.insert_temp(capture_id, i);
-        }
-        None => {
-            d.remove::<capture::Capture>(capture_id);
-        }
-    });
-}
-
-/// The first key press this frame as a shortcut, including Escape routed to the window's cancel.
-/// Keep the press's modifiers so only plain Escape cancels recording.
-fn pressed(ctx: &egui::Context, bindings: &Bindings) -> Option<KeyboardShortcut> {
-    let platform = craft_keymap::egui::platform(ctx);
-    let press = ctx.input(|i| {
-        i.events.iter().find_map(|e| match e {
-            Event::Key { key, pressed: true, modifiers, .. } if craft_keymap::Key::from_egui(*key).is_some() => {
-                Some(bindings.recorded(e, *key, *modifiers, platform))
-            }
-            _ => None,
-        })
-    });
-
-    press.or_else(|| {
-        crate::framework::take_window_cancel(ctx).then(|| {
-            let modifiers = craft_ui::runtime::keys::escape_mods(ctx).unwrap_or(Mods::NONE);
-
-            Chord::new(modifiers, craft_keymap::Key::Escape).to_egui_shortcut()
-        })
-    })
-}
-
-/// The shortcut editor window.
-pub fn window(app: &mut TextureCraftApp, ctx: &egui::Context) {
-    let tk = Tokens::get(ctx);
-    if !app.ui.windows.shortcuts {
-        ctx.data_mut(|data| data.remove::<usize>(Id::unique(CAPTURE)));
-        return;
-    }
-
-    let capture_id = Id::unique(CAPTURE);
-    let filter_id = Id::unique("keymap_filter");
-    let mut capture: Option<usize> = ctx.data(|d| d.get_temp(capture_id));
-    if crate::held_dialogs::HeldDialogs::accepts_input(ctx, SHORTCUTS_WINDOW_ID)
-        && let Some(i) = capture
-        && let Some(sc) = pressed(ctx, &app.bindings)
-    {
-        if (sc.logical_key != Key::Escape || !sc.modifiers.is_none())
-            && let Some(b) = bindings().get(i)
-        {
-            rebind_for(&mut app.ui.keymap, b, &format_shortcut(&sc), craft_keymap::egui::platform(ctx));
-        }
-        capture = None;
-    }
-
-    app.bindings.sync(&app.ui.keymap, craft_keymap::egui::platform(ctx));
-    let mut filter: String = ctx.data(|d| d.get_temp(filter_id)).unwrap_or_default();
-    let mut open = true;
-    crate::windows::window(ctx, SHORTCUTS_WINDOW_ID, tr("Keyboard Shortcuts"), &mut open).default_width(480.0).show(ctx, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(ic::MAGNIFYING_GLASS).color(tk.text_dim));
-            ui.add(egui::TextEdit::singleline(&mut filter).hint_text(tr("Search commands or keys")).desired_width(300.0));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(!app.ui.keymap.is_empty(), egui::Button::new(tr("Reset all"))).on_hover_text(tr("Restore every default shortcut")).clicked() {
-                    app.ui.keymap.clear();
-                }
-            });
-        });
-        let clashes = app.bindings.conflicts().len();
-        if clashes > 0 {
-            ui.label(
-                RichText::new(format!("{} {}", ic::WARNING, trf("{n} items share a shortcut; the first one listed wins.", &[("n", &clashes)])))
-                    .color(tk.danger),
-            );
-        }
-        ui.add_space(4.0);
-        let needle = filter.to_lowercase();
-        egui::ScrollArea::vertical().max_height(420.0).auto_shrink([false, true]).show(ui, |ui| {
-            egui::Grid::new("keymap_grid").num_columns(3).striped(true).spacing(vec2(10.0, 4.0)).show(ui, |ui| {
-                for (i, b) in bindings().iter().enumerate() {
-                    for row in unavailable_before(b.id) {
-                        let key = default_for(row, app.bindings.map.platform()).unwrap_or("");
-                        if !needle.is_empty() && ![row.label, row.group, tr(row.label), tr(row.group), key].iter().any(|t| t.to_lowercase().contains(&needle)) {
-                            continue;
-                        }
-
-                        ui.horizontal(|ui| {
-                            ui.label(tr(row.label));
-                            ui.label(RichText::new(tr(row.group)).size(10.5).color(tk.text_dim));
-                        });
-                        let button =
-                            egui::Button::new(RichText::new(display_for(key, app.bindings.map.platform()).as_ref()).monospace()).min_size(vec2(130.0, 0.0));
-                        ui.add_enabled(false, button).on_disabled_hover_text(tr(NOT_AVAILABLE));
-                        ui.end_row();
-                    }
-
-                    let platform = app.bindings.map.platform();
-                    let current = shortcut_for(&app.ui.keymap, b, platform);
-                    let current_text = current.map(|key| app.bindings.editor_text(b, key));
-                    if !needle.is_empty()
-                        && ![b.label, b.group, tr(b.label), tr(b.group), b.id, current.unwrap_or(""), current_text.as_deref().unwrap_or("")]
-                            .iter()
-                            .any(|t| t.to_lowercase().contains(&needle))
-                    {
-                        continue;
-                    }
-
-                    ui.horizontal(|ui| {
-                        ui.label(tr(b.label));
-                        ui.label(RichText::new(tr(b.group)).size(10.5).color(tk.text_dim));
-                    });
-                    let waiting = capture == Some(i);
-                    let text = if waiting { tr("Press a key...") } else { current_text.as_deref().unwrap_or("-") };
-                    let key = egui::Button::new(RichText::new(text).monospace()).selected(waiting).min_size(vec2(130.0, 0.0));
-                    if ui.add(key).on_hover_text(tr("Click, then press the new shortcut (Esc cancels)")).clicked() {
-                        stop_settings_capture(ctx);
-                        capture = if waiting { None } else { Some(i) };
-                    }
-                    let bound = current.is_some();
-                    ui.horizontal(|ui| {
-                        if let Some(other) = app.bindings.conflict(b) {
-                            ui.label(RichText::new(ic::WARNING).color(tk.danger))
-                                .on_hover_text(trf("Also bound to {item} ({menu})", &[("item", &tr(other.label)), ("menu", &tr(other.group))]));
-                        }
-                        if bound && icon_button(ui, ic::X, tr("Remove the shortcut"), false, 18.0).clicked() {
-                            rebind_for(&mut app.ui.keymap, b, "", platform);
-                        }
-                        if app.ui.keymap.contains_key(b.id)
-                            && icon_button(
-                                ui,
-                                ic::ARROW_COUNTER_CLOCKWISE,
-                                &trf("Reset to {shortcut}", &[("shortcut", &display_for(default_for(b, platform).unwrap_or(tr("none")), platform))]),
-                                false,
-                                18.0,
-                            )
-                            .clicked()
-                        {
-                            app.ui.keymap.remove(b.id);
-                        }
-                    });
-                    ui.end_row();
-                }
-            });
-        });
-        ui.add_space(4.0);
-        section(ui, "keymap_nav", tr("Viewport and brush"), false, |ui| {
-            fixed_gestures_grid(ui, &app.ui.keymap);
-        });
-    });
-    app.ui.windows.shortcuts = open;
-    if !open {
-        capture = None;
-    }
-    ctx.data_mut(|d| {
-        d.insert_temp(filter_id, filter);
-        match capture {
-            Some(i) => {
-                d.insert_temp(capture_id, i);
-            }
-            None => {
-                d.remove::<usize>(capture_id);
-            }
-        }
-    });
-}
-
-/// The current gestures as a two-column grid (the "Viewport and brush" section of the shortcut window)
-fn fixed_gestures_grid(ui: &mut egui::Ui, keymap: &Keymap) {
-    egui::Grid::new("keymap_fixed").striped(true).show(ui, |ui| {
-        for (k, v) in gestures(keymap, craft_keymap::egui::platform(ui.ctx())) {
-            ui.label(RichText::new(k).strong());
-            ui.label(v);
-            ui.end_row();
-        }
-    });
-}
-
-/// The mouse gestures and hold keys of the viewports, as (gesture, what it does) rows for the
-/// shortcut window. Use the same hold keys the viewport reads.
+/// shortcuts dialog, with the default shortcuts.
 pub fn fixed_gestures() -> Vec<(String, String)> {
     gestures(&Keymap::new(), Platform::current())
 }
 
-fn gestures(keymap: &Keymap, platform: Platform) -> Vec<(String, String)> {
+/// The mouse gestures and hold keys of the viewports with `keymap`'s shortcuts, from the same bindings the viewports
+/// read, as (gesture, what it does) rows.
+pub(crate) fn gestures(keymap: &Keymap, platform: Platform) -> Vec<(String, String)> {
     let held = |action: Hold| {
         shortcut_of_for(keymap, action.binding().id, platform).map(|key| display_for(key, platform)).unwrap_or_else(|| Cow::Borrowed(tr("Unassigned")))
     };
@@ -1282,7 +816,6 @@ fn gestures(keymap: &Keymap, platform: Platform) -> Vec<(String, String)> {
         (left.clone(), tr("Paint with the current tool").into()),
         (mouse(Mouse::Line), tr("Paint a straight line from where the last stroke ended").into()),
         (mouse(Mouse::SnapLine), tr("Draw snapped straight lines").into()),
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
         (tr("Shift + wheel").into(), tr("Brush size").into()),
         (tr(if mac { "Command + wheel" } else { "Ctrl + wheel" }).into(), tr("Brush size (wheel up smaller, down larger)").into()),
         (mouse(Mouse::Size), tr("Brush size (left/right) and hardness (up/down)").into()),
@@ -1312,6 +845,7 @@ fn gestures(keymap: &Keymap, platform: Platform) -> Vec<(String, String)> {
 mod tests {
     use super::*;
     use craft::keymap::Key as K;
+    use egui::Event;
 
     #[test]
     fn the_browser_leaves_app_shortcuts_alone_but_keeps_the_clipboard() {
@@ -1372,16 +906,9 @@ mod tests {
     const CMD_SHIFT: Mods = Mods { shift: true, ..Mods::CMD };
 
     #[test]
-<<<<<<< HEAD
-    fn default_shortcuts_do_not_conflict() {
-        assert!(Bindings::default().catalog().is_some(), "the runtime accepts the shortcut catalog");
-        let resolved = bindings_for(&Keymap::new());
-        for b in bindings() {
-            assert!(conflict(&resolved, b).is_none(), "{} shares its default shortcut", b.id);
-=======
     fn tool_handoff_and_stencil_snap_follow_the_initiating_chord() {
         let mut keys = bindings_for(&Keymap::from([("mouse.tool".into(), "Alt+K+LMB\nLMB".into())]));
-        let start = |action, text| (action, button::Button::parse(text, Platform::Windows).unwrap());
+        let start = |action, text| (action, Button::parse(text, Platform::Windows).unwrap());
         keys.routing.active = Some(start(Mouse::Tool, "Alt+K+LMB"));
         assert!(keys.mouse(Mouse::Tool, Modifiers::ALT));
         assert!(!keys.mouse(Mouse::Rotate, Modifiers::ALT));
@@ -1401,18 +928,9 @@ mod tests {
         assert_eq!(keys.stencil_action(true), Some(Mouse::StencilRotate));
     }
 
-    fn viewport_context() -> egui::Context {
-        let ctx = egui::Context::default();
-        let mut output = ctx.run_ui(Default::default(), |ui| {
-            ui.interact(ui.max_rect(), crate::viewport::view_3d_id(), egui::Sense::click_and_drag());
-        });
-        output.textures_delta.clear();
-        ctx
-    }
-
     #[test]
     fn shift_used_to_type_the_stencil_key_does_not_change_the_drag() {
-        let ctx = viewport_context();
+        let ctx = egui::Context::default();
         let mut keys = bindings_for(&Keymap::from([("ui.hold.stencil".into(), "Colon".into())]));
         for (button, expected) in [(egui::PointerButton::Secondary, Mouse::StencilScale), (egui::PointerButton::Primary, Mouse::StencilRotate)] {
             let mut input = egui::RawInput::default();
@@ -1420,15 +938,14 @@ mod tests {
                 press_at(Key::Colon, Key::Semicolon, Modifiers::SHIFT),
                 Event::PointerButton { pos: egui::pos2(30.0, 30.0), button, pressed: true, modifiers: Modifiers::SHIFT },
             ];
-            keys.route_buttons(&ctx, &mut input, false, 0);
+            keys.route_buttons(&ctx, &mut input, false, |_| true);
             assert_eq!(keys.stencil_action(true), Some(expected));
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
         }
     }
 
     #[test]
     fn repeated_mouse_commands_stay_interleaved_with_keyboard_commands() {
-        let ctx = viewport_context();
+        let ctx = egui::Context::default();
         let pos = egui::pos2(30.0, 30.0);
         let mut keys = bindings_for(&Keymap::from([("ui.mode.paint".into(), "Shift+K+MMB".into())]));
         let click = |pressed| Event::PointerButton { pos, button: egui::PointerButton::Middle, pressed, modifiers: Modifiers::SHIFT };
@@ -1446,8 +963,11 @@ mod tests {
             click(true),
             click(false),
         ];
-        keys.route_buttons(&ctx, &mut input, false, 0);
-        assert_eq!(dispatched(&mut keys, input.events, Modifiers::SHIFT), ["ui.mode.paint", "ui.mode.paint", "ui.mode.render", "ui.mode.paint"]);
+        keys.route_buttons(&ctx, &mut input, false, |_| true);
+        // The key stage fires F10 from its place among the pass's events
+        let f10 = input.events.iter().position(|event| matches!(event, Event::Key { key: Key::F10, pressed: true, .. }));
+        let fired = vec![(f10, "ui.mode.render")];
+        assert_eq!(in_input_order(fired, keys.take_clicked()), ["ui.mode.paint", "ui.mode.paint", "ui.mode.render", "ui.mode.paint"]);
     }
 
     #[test]
@@ -1455,37 +975,34 @@ mod tests {
         let physical = format_shortcut(&KeyboardShortcut::new(Modifiers::CTRL, Key::K));
         let command = format_shortcut(&KeyboardShortcut::new(Modifiers::MAC_CMD | Modifiers::COMMAND, Key::K));
         assert_ne!(display_for(&physical, Platform::Mac), display_for(&command, Platform::Mac));
-        let mut keys = bindings_for(&Keymap::new());
-        keys.sync(&Keymap::from([("file.save".into(), physical), ("file.open".into(), command)]), Platform::Mac);
-        assert_eq!(keys.command_of(&press(Key::K, Modifiers::CTRL)).as_deref(), Some("file.save"));
-        assert_eq!(keys.command_of(&press(Key::K, Modifiers::MAC_CMD | Modifiers::COMMAND)).as_deref(), Some("file.open"));
+        let keymap = Keymap::from([("file.save".into(), physical), ("file.open".into(), command)]);
+        assert_eq!(runs_on(&keymap, Platform::Mac, Chord::new(Mods::CTRL, K::K)).as_deref(), Some("file.save"));
+        assert_eq!(runs_on(&keymap, Platform::Mac, Chord::new(Mods::CMD, K::K)).as_deref(), Some("file.open"));
     }
 
     #[test]
     fn a_saved_command_displaces_the_quick_mask_default_in_dispatch_and_settings() {
-        let mut keys = bindings_for(&Keymap::new());
-        let invert = press(Key::I, Modifiers::NONE);
-        assert_eq!(keys.command_of(&invert).as_deref(), Some("viewport.quickMask.invert"));
+        assert_eq!(runs(&Keymap::new(), Mods::NONE, K::I).as_deref(), Some("viewport.quickMask.invert"));
 
-        keys.sync(&Keymap::from([("mask.invert".into(), "I".into())]), Platform::Windows);
-        assert_eq!(keys.command_of(&invert).as_deref(), Some("mask.invert"));
-        assert!(keys.editor_text(binding("viewport.quickMask.invert"), "I").is_empty());
+        let keymap = Keymap::from([("mask.invert".into(), "I".into())]);
+        assert_eq!(runs(&keymap, Mods::NONE, K::I).as_deref(), Some("mask.invert"));
+        assert!(bindings_for(&keymap).hint("viewport.quickMask.invert").is_none());
     }
 
     #[test]
     fn saved_shortcuts_win_over_both_clone_modes_regardless_of_command_order() {
-        for (platform, primary) in [(Platform::Mac, Modifiers::MAC_CMD | Modifiers::COMMAND), (Platform::Windows, Modifiers::CTRL | Modifiers::COMMAND)] {
-            for (clone, key, modifiers) in [("tool.clone.relative", "6", Modifiers::NONE), ("tool.clone.absolute", "Ctrl+6", primary)] {
+        for platform in [Platform::Mac, Platform::Windows] {
+            for (clone, key, mods) in [("tool.clone.relative", "6", Mods::NONE), ("tool.clone.absolute", "Ctrl+6", Mods::CMD)] {
                 let mut keys = Bindings::default();
                 keys.sync(&Keymap::new(), platform);
-                let event = press(Key::Num6, modifiers);
-                assert_eq!(keys.command_of(&event).as_deref(), Some(clone));
+                let chord = Chord::new(mods, K::Num6);
+                assert_eq!(runs_on(&Keymap::new(), platform, chord).as_deref(), Some(clone));
 
                 for saved in ["layer.flatten", "viewport.frameSelection", "camera.bookmark1"] {
                     let map = Keymap::from([("tool.clone".into(), "K".into()), (saved.into(), key.into())]);
                     keys.sync(&map, platform);
 
-                    assert_eq!(keys.command_of(&event).as_deref(), Some(saved), "{platform:?} {key}");
+                    assert_eq!(runs_on(&map, platform, chord).as_deref(), Some(saved), "{platform:?} {key}");
                     assert!(!has_conflict(&keys), "{saved} must leave Settings usable");
                     assert!(action::Action::Command(binding(clone)).keys(&keys).is_empty());
                     assert!(keys.hint(clone).is_none());
@@ -1531,7 +1048,7 @@ mod tests {
                 keys.sync(&Keymap::from([(saved.into(), key.into())]), platform);
 
                 assert_eq!(keys.map.holder(&parse(key).unwrap()), Some(CommandRef::new(saved)), "{action} on {platform:?}");
-                assert!(keys.conflict(binding(saved)).is_none(), "{action} on {platform:?}");
+                assert!(conflict(&keys, binding(saved)).is_none(), "{action} on {platform:?}");
                 assert!(keys.hint(action).is_none(), "{action} on {platform:?}");
             }
         }
@@ -1541,60 +1058,25 @@ mod tests {
     fn recording_close_uses_the_runtime_platform() {
         let close = binding("file.close");
         let mut keymap = Keymap::new();
-<<<<<<< HEAD
-        rebind(&mut keymap, save, "Ctrl+Z");
-        let resolved = bindings_for(&keymap);
-        assert_eq!(conflict(&resolved, save).map(|b| b.id), Some("edit.undo"));
-        assert_eq!(conflict(&resolved, undo).map(|b| b.id), Some("file.save"));
-        assert_eq!(shortcut_of(&keymap, "file.save"), Some("Ctrl+Z"));
-        // Unbinding clears the conflict; binding back to the default drops the override.
-        rebind(&mut keymap, save, "");
-        assert_eq!(shortcut_of(&keymap, "file.save"), None);
-        assert!(conflict(&bindings_for(&keymap), undo).is_none());
-        rebind(&mut keymap, save, "Ctrl+S");
-        assert!(keymap.is_empty());
-=======
         for (platform, custom, default) in [(Platform::Mac, "Ctrl+F4", "Ctrl+W"), (Platform::Windows, "Ctrl+W", "Ctrl+F4")] {
             rebind_for(&mut keymap, close, custom, platform);
             let mut keys = bindings_for(&keymap);
             keys.sync(&keymap, platform);
-            assert_eq!(keys.menu_shortcut(close.id), parse(custom).map(|chord| chord.display(platform)));
+            assert_eq!(keys.map().shown_chord(&CommandRef::new(close.id)), parse(custom));
             rebind_for(&mut keymap, close, default, platform);
             assert!(!keymap.contains_key(close.id));
         }
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+    }
+
+    fn press(key: Key, modifiers: Modifiers) -> Event {
+        Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }
+    }
+
+    fn press_at(key: Key, physical: Key, modifiers: Modifiers) -> Event {
+        Event::Key { key, physical_key: Some(physical), pressed: true, repeat: false, modifiers }
     }
 
     #[test]
-<<<<<<< HEAD
-    fn a_stored_shortcut_on_a_shifted_symbol_runs_on_that_press() {
-        for (stored, typed, physical, mods) in [
-            ("Shift+Colon", K::Colon, K::Semicolon, Mods::SHIFT),
-            ("Shift+Exclamationmark", K::Exclamationmark, K::Num1, Mods::SHIFT),
-            ("Shift+Questionmark", K::Questionmark, K::Slash, Mods::SHIFT),
-            ("Ctrl+Shift+Plus", K::Plus, K::Equals, CMD_SHIFT),
-        ] {
-            let keymap = Keymap::from([("file.save".into(), stored.into())]);
-            let press = KeyInput::new(mods).with_typed(typed).with_physical(physical);
-            let chord = Layout::new().resolve(&press).unwrap_or_else(|| panic!("the press for {stored} names no key"));
-            assert_eq!(runs_on(&keymap, Platform::Windows, chord).as_deref(), Some("file.save"), "{stored}");
-        }
-    }
-
-    #[test]
-    fn a_second_default_key_yields_to_the_stored_shortcuts() {
-        let second = |keymap: &Keymap| runs(keymap, CMD_SHIFT, K::Z);
-        let mut keymap = Keymap::new();
-
-        assert_eq!(second(&keymap).as_deref(), Some("edit.redo"));
-        assert_eq!(runs(&keymap, Mods::CMD, K::Y).as_deref(), Some("edit.redo"));
-        assert_eq!(shortcut_of(&keymap, "edit.redo"), Some("Ctrl+Y"), "menus keep showing the first key");
-
-        // Another item the user put on that key keeps it, without a shared-shortcut warning
-        keymap.insert("file.save".into(), "Ctrl+Shift+Z".into());
-        assert_eq!(second(&keymap).as_deref(), Some("file.save"));
-        assert!(conflict(&bindings_for(&keymap), binding("file.save")).is_none());
-=======
     fn held_layer_pick_matches_the_shifted_symbol_it_records() {
         let keys = bindings_for(&Keymap::from([("ui.pickLayer".into(), "Colon".into())]));
         let mut input = egui::InputState::default();
@@ -1604,227 +1086,55 @@ mod tests {
     }
 
     #[test]
-    fn a_recorded_shifted_symbol_is_the_chord_it_runs() {
-        let resolved = bindings_for(&Keymap::new());
-        let recorded = |key, physical, modifiers| format_shortcut(&resolved.recorded(&press_at(key, physical, modifiers), key, modifiers, Platform::Windows));
-        assert_eq!(recorded(Key::Colon, Key::Semicolon, Modifiers::SHIFT), "Colon");
-        // The layout needs Shift for this slash; the key at that position is not a symbol.
-        assert_eq!(recorded(Key::Slash, Key::Num7, Modifiers::SHIFT), "Slash");
-        assert_eq!(recorded(Key::E, Key::E, Modifiers::COMMAND | Modifiers::SHIFT), "Ctrl+Shift+E");
-    }
-
-    #[test]
-    fn a_floating_panel_matches_presses_as_the_main_window_does() {
-        let mut keymap = Keymap::new();
-        keymap.insert("file.save".into(), "Equals".into());
-        let resolved = bindings_for(&keymap);
-        assert_eq!(resolved.command_of(&press(Key::Plus, Modifiers::NONE)).as_deref(), Some("file.save"), "+ stands for =");
-
-        // A layout that types = with Shift+0: the press is both chords, and the one with Shift runs.
-        keymap.insert("file.saveAs".into(), "Shift+Equals".into());
-        let mut resolved = bindings_for(&keymap);
-        let equals = press_at(Key::Equals, Key::Num0, Modifiers::SHIFT);
-        assert_eq!(dispatched(&mut resolved, vec![equals.clone()], Modifiers::SHIFT), ["file.saveAs"]);
-        assert_eq!(resolved.command_of(&equals).as_deref(), Some("file.saveAs"));
-    }
-
-    #[test]
-    fn a_floating_panel_leaves_a_bound_shift_insert_to_its_binding() {
-        let paste = || Event::Paste("text".into());
-        let free = bindings_for(&Keymap::new());
-        let event = crate::menus::forwarded_press(&free, paste(), Modifiers::SHIFT);
-        assert_eq!(free.command_of(&event).as_deref(), Some("layer.paste"));
-        let mut keymap = Keymap::new();
-        keymap.insert("file.save".into(), "Shift+Insert".into());
-        keymap.insert("file.saveAs".into(), "Shift+Delete".into());
-        let bound = bindings_for(&keymap);
-        let event = crate::menus::forwarded_press(&bound, paste(), Modifiers::SHIFT);
-        assert_eq!(bound.command_of(&event).as_deref(), Some("file.save"));
-        let event = crate::menus::forwarded_press(&bound, Event::Cut, Modifiers::SHIFT);
-        assert_eq!(bound.command_of(&event).as_deref(), Some("file.saveAs"));
-    }
-
-    #[test]
     fn a_second_default_key_yields_to_the_stored_shortcuts() {
-        let second_press = press(Key::B, Modifiers::COMMAND | Modifiers::SHIFT);
-        let run = |keymap: &Keymap| bindings_for(keymap).command_of(&second_press);
+        let second = |keymap: &Keymap| runs(keymap, CMD_SHIFT, K::B);
         let mut keymap = Keymap::new();
 
-        assert_eq!(run(&keymap).as_deref(), Some("ui.mode.bake"));
+        assert_eq!(second(&keymap).as_deref(), Some("ui.mode.bake"));
 
         // Another item the user put on that key keeps it, without a shared-shortcut warning
         keymap.insert("file.save".into(), "Control+Shift+B".into());
-        assert_eq!(run(&keymap).as_deref(), Some("file.save"));
-        assert!(bindings_for(&keymap).conflict(binding("file.save")).is_none());
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+        assert_eq!(second(&keymap).as_deref(), Some("file.save"));
+        assert!(conflict(&bindings_for(&keymap), binding("file.save")).is_none());
 
         // Changing or clearing Bake replaces both of its keys
         for stored in ["F7", ""] {
-<<<<<<< HEAD
-            keymap = Keymap::from([("edit.redo".into(), stored.into())]);
-            assert_eq!(second(&keymap), None, "Redo stored as {stored:?}");
-        }
-
-        rebind(&mut keymap, binding("edit.redo"), "Ctrl+Y");
-
-        assert_eq!(second(&keymap).as_deref(), Some("edit.redo"), "reset restores the second key");
-    }
-
-    #[test]
-    fn an_unreadable_redo_setting_falls_back_to_both_defaults() {
-        let keymap = Keymap::from([("edit.redo".into(), "UnknownFutureKey".into())]);
-
-        assert_eq!(runs(&keymap, Mods::CMD, K::Y).as_deref(), Some("edit.redo"));
-        assert_eq!(runs(&keymap, CMD_SHIFT, K::Z).as_deref(), Some("edit.redo"));
-    }
-
-    #[test]
-    fn an_unknown_command_does_not_take_redos_second_key() {
-        let keymap = Keymap::from([("removed.command".into(), "Ctrl+Shift+Z".into())]);
-
-        assert_eq!(runs(&keymap, CMD_SHIFT, K::Z).as_deref(), Some("edit.redo"));
-    }
-
-    #[test]
-    fn a_platform_equivalent_stored_shortcut_takes_redos_second_key() {
-        let keymap = Keymap::from([("file.save".into(), "Control+Shift+Z".into())]);
-
-        assert_eq!(runs(&keymap, CMD_SHIFT, K::Z).as_deref(), Some("file.save"));
-        assert!(conflict(&bindings_for(&keymap), binding("file.save")).is_none());
-    }
-
-    #[test]
-    fn a_shadowed_override_does_not_take_redos_second_key() {
-        let mut keymap = Keymap::from([("file.save {}".into(), "Ctrl+Shift+Z".into()), ("file.save".into(), "F7".into())]);
-        let mut checker = bindings_for(&keymap);
-        let second = |map: &craft::keymap::Keymap| match map.lookup(&Chord::new(CMD_SHIFT, K::Z), false, &Active::NONE) {
-            Lookup::Run(command) => Some(command.id),
-            _ => None,
-        };
-
-        assert_eq!(second(checker.map()).as_deref(), Some("edit.redo"));
-        assert_eq!(runs(&keymap, CMD_SHIFT, K::Z).as_deref(), Some("edit.redo"), "the resolved map agrees");
-=======
             keymap = Keymap::from([("ui.mode.bake".into(), stored.into())]);
-            assert_eq!(run(&keymap), None, "Bake stored as {stored:?}");
+            assert_eq!(second(&keymap), None, "Bake stored as {stored:?}");
         }
 
         rebind(&mut keymap, binding("ui.mode.bake"), "F8");
-        assert_eq!(run(&keymap).as_deref(), Some("ui.mode.bake"), "reset restores the second key");
+        assert_eq!(second(&keymap).as_deref(), Some("ui.mode.bake"), "reset restores the second key");
     }
 
     #[test]
     fn a_shadowed_override_does_not_take_bakes_second_key() {
         let mut keymap = Keymap::from([("file.save {}".into(), "Ctrl+Shift+B".into()), ("file.save".into(), "F7".into())]);
-        let mut resolved = bindings_for(&keymap);
-        let second_press = press(Key::B, Modifiers::COMMAND | Modifiers::SHIFT);
+        let mut checker = bindings_for(&keymap);
+        let second = |map: &craft::keymap::Keymap| match map.lookup(&Chord::new(CMD_SHIFT, K::B), false, &Active::NONE) {
+            Lookup::Run(command) => Some(command.id),
+            _ => None,
+        };
 
-        assert_eq!(resolved.command_of(&second_press).as_deref(), Some("ui.mode.bake"));
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+        assert_eq!(second(checker.map()).as_deref(), Some("ui.mode.bake"));
 
         keymap.remove("file.save");
         checker.sync(&keymap, Platform::Windows);
 
         assert_eq!(second(checker.map()).as_deref(), Some("file.save"));
-        assert_eq!(runs(&keymap, CMD_SHIFT, K::Z).as_deref(), Some("file.save"), "the resolved map agrees");
-    }
-
-    #[test]
-<<<<<<< HEAD
-    fn a_stored_shortcut_replaces_the_default_and_an_empty_one_unbinds() {
-        let mut keymap = Keymap::new();
-
-        // F7 is bound to nothing else, so the stored shortcut alone decides (F5 is Perspective)
-        keymap.insert("file.save".into(), "F7".into());
-        keymap.insert("edit.undo".into(), String::new());
-        assert_eq!(runs(&keymap, Mods::NONE, K::F7).as_deref(), Some("file.save"));
-        assert_eq!(runs(&keymap, Mods::CMD, K::S), None);
-        assert_eq!(runs(&keymap, Mods::CMD, K::Z), None);
-    }
-
-    #[test]
-    fn ctrl_in_the_notation_is_the_command_key_on_macos() {
-        let keymap = Keymap::from([("file.close".into(), "Control+Shift+Z".into())]);
-        let mac = |mods: Mods, key: K| runs_on(&keymap, Platform::Mac, Chord::new(mods, key));
-        let control_shift = Mods { shift: true, ..Mods::CTRL };
-
-        assert_eq!(mac(Mods::CMD, K::S).as_deref(), Some("file.save"));
-        assert_eq!(mac(Mods::CTRL, K::S), None, "the Control key is another key");
-        assert_eq!(mac(CMD_SHIFT, K::Z).as_deref(), Some("edit.redo"));
-        assert_eq!(mac(control_shift, K::Z).as_deref(), Some("file.close"));
-    }
-
-    #[test]
-    fn commands_without_a_default_key_are_listed_unbound_and_filtered_by_their_parameters() {
-        for id in ["layer.add.fill", "layer.add.paint", "layer.add.group", "mask.invert", "layer.visible"] {
-            let b = binding(id);
-            assert!(b.default.is_none() && shortcut(&Keymap::new(), b).is_none(), "{id} is listed without a key");
-        }
-        assert_eq!(binding("mask.invert").group, "Layers");
-        for id in ["textureSet.select", "layer.rename", "tool.select", "layer.list", "project.inspect"] {
-            assert!(bindings().iter().all(|b| b.id != id), "{id} cannot run from a key");
-        }
-        let ids: Vec<_> = bindings().iter().map(|b| b.id).collect();
-        let unique: std::collections::BTreeSet<_> = ids.iter().collect();
-        assert_eq!(ids.len(), unique.len(), "every id is listed once");
-    }
-
-    #[test]
-    fn every_listed_item_is_implemented() {
-        for b in bindings() {
-            assert!(crate::menus::implemented(b.id), "{} is listed but nothing runs it", b.id);
-        }
-    }
-
-    #[test]
-    fn a_command_without_a_default_key_can_be_bound_unbound_and_conflicts() {
-        let (invert, save) = (binding("mask.invert"), binding("file.save"));
-        let mut keymap = Keymap::new();
-        rebind(&mut keymap, invert, "Ctrl+Alt+I");
-        assert_eq!(shortcut_of(&keymap, "mask.invert"), Some("Ctrl+Alt+I"));
-        assert_eq!(runs(&keymap, Mods { alt: true, ..Mods::CMD }, K::I).as_deref(), Some("mask.invert"));
-        assert!(conflict(&bindings_for(&keymap), invert).is_none());
-
-        // Taking the key of a default shortcut is a conflict, on both items
-        rebind(&mut keymap, invert, "Ctrl+S");
-        let resolved = bindings_for(&keymap);
-        assert_eq!(conflict(&resolved, invert).map(|b| b.id), Some("file.save"));
-        assert_eq!(conflict(&resolved, save).map(|b| b.id), Some("mask.invert"));
-
-        // Unbinding drops the override of an item that has no default
-        rebind(&mut keymap, invert, "");
-        assert_eq!(shortcut_of(&keymap, "mask.invert"), None);
-        assert!(conflict(&bindings_for(&keymap), save).is_none());
     }
 
     #[test]
     fn a_saved_keymap_from_before_every_command_was_bindable_still_loads() {
         let old: Keymap = serde_json::from_str(r#"{"file.save":"F5","edit.undo":"","ui.layout.3d":"Ctrl+Shift+H"}"#).unwrap();
-        assert_eq!(runs(&old, Mods::NONE, K::F5).as_deref(), Some("file.save"));
-        assert_eq!(runs(&old, Mods::CMD, K::Z), None);
-        assert_eq!(shortcut_of(&old, "ui.layout.3d"), Some("Ctrl+Shift+H"));
-        assert_eq!(shortcut_of(&old, "mask.invert"), None);
-    }
+        for platform in [Platform::Mac, Platform::Windows] {
+            let run = |mods, key| runs_on(&old, platform, Chord::new(mods, key));
 
-    #[test]
-    fn the_first_item_listed_wins_a_shared_shortcut() {
-        let keymap = Keymap::from([("file.save".into(), "Ctrl+Z".into())]);
-        let first = bindings().iter().find(|b| matches!(b.id, "file.save" | "edit.undo")).unwrap().id;
-        assert_eq!(runs(&keymap, Mods::CMD, K::Z).as_deref(), Some(first));
-=======
-    fn a_saved_keymap_from_before_every_command_was_bindable_still_loads() {
-        let old: Keymap = serde_json::from_str(r#"{"file.save":"F5","edit.undo":"","ui.layout.3d":"Ctrl+Shift+H"}"#).unwrap();
-        let control = Modifiers::CTRL | Modifiers::SHIFT;
-        for (platform, primary) in [(Platform::Mac, Modifiers::MAC_CMD | Modifiers::COMMAND), (Platform::Windows, Modifiers::CTRL | Modifiers::COMMAND)] {
-            let mut keys = bindings_for(&old);
-            keys.sync(&old, platform);
-            let mut run = |key, modifiers| dispatched(&mut keys, vec![press(key, modifiers)], modifiers);
-
-            assert_eq!(run(Key::F5, Modifiers::NONE), ["file.save"], "{platform:?}");
-            assert!(run(Key::Z, primary).is_empty(), "Undo stays cleared on {platform:?}");
-            assert_eq!(run(Key::H, primary | Modifiers::SHIFT), ["ui.layout.3d"], "{platform:?}");
+            assert_eq!(run(Mods::NONE, K::F5).as_deref(), Some("file.save"), "{platform:?}");
+            assert_eq!(run(Mods::CMD, K::Z), None, "Undo stays cleared on {platform:?}");
+            assert_eq!(run(CMD_SHIFT, K::H).as_deref(), Some("ui.layout.3d"), "{platform:?}");
             if platform.is_mac() {
-                assert!(run(Key::H, control).is_empty(), "a saved Ctrl is Command on macOS, not physical Control");
+                assert_eq!(run(Mods { shift: true, ..Mods::CTRL }, K::H), None, "a saved Ctrl is Command on macOS, not physical Control");
             }
         }
     }
@@ -1835,6 +1145,6 @@ mod tests {
         for b in bindings() {
             assert!(seen.insert(b.id), "{} appears twice", b.id);
         }
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+        assert!(Bindings::default().catalog().is_some(), "the runtime accepts the shortcut catalog");
     }
 }
