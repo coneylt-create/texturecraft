@@ -356,6 +356,8 @@ impl AppThumbs {
     }
 
     fn render_shelf(&self, preview: &ShelfPreview, side: usize) -> ThumbRender {
+        // The orb camera renders no larger than its allocation limit; a larger picture is that render scaled up
+        let side = if on_the_orb(preview) { side.min(MAX_PREVIEW_SIZE_PX) } else { side };
         match preview {
             ShelfPreview::SmartMask(id) => {
                 let id = *id;
@@ -416,6 +418,18 @@ impl AppThumbs {
             | ShelfPreview::Environment(_) => preview.image(side).map_or(ThumbRender::Blank, ThumbRender::Ready),
         }
     }
+}
+
+/// Whether `preview` renders on the orb camera, whose allocation limit bounds its size
+fn on_the_orb(preview: &ShelfPreview) -> bool {
+    matches!(
+        preview,
+        ShelfPreview::SmartMask(_)
+            | ShelfPreview::Generator(_)
+            | ShelfPreview::Curvature { .. }
+            | ShelfPreview::GeneratorSet { .. }
+            | ShelfPreview::SmartMaterial(_)
+    )
 }
 
 impl ThumbSource<AppThumbKey> for AppThumbs {
