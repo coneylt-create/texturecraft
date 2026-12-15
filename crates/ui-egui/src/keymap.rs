@@ -17,10 +17,7 @@ use egui::{Key, KeyboardShortcut, Modifiers};
 use crate::i18n::{tr, trf};
 use crate::menus::CATALOG;
 
-mod action;
 mod button;
-mod capture;
-mod editor;
 mod hold;
 mod mouse;
 mod route;
@@ -483,8 +480,7 @@ pub(crate) fn stored_from(keymap: &craft::keymap::Keymap, draft: &mut Keymap) {
                 continue;
             }
             None => default_for(binding, platform).map(str::to_owned).into_iter().collect(),
-            // The dialog holds one binding per command (`shortcuts::Options::bindings_per_command`)
-            Some(texts) => texts.first().map(|text| app_text(text)).into_iter().collect(),
+            Some(texts) => texts.iter().map(|text| app_text(text)).collect(),
         };
         draft.insert(binding.id.to_owned(), keys.into_iter().chain(buttons).collect::<Vec<_>>().join("\n"));
     }
@@ -990,6 +986,20 @@ mod tests {
     }
 
     #[test]
+    fn the_shortcuts_dialog_writes_back_every_alternative_and_keeps_the_mouse_lines() {
+        let platform = Platform::Windows;
+        let mut edited = Overrides::new();
+        assert!(edited.insert("file.save", vec!["F7".to_owned(), "F8".to_owned()]));
+        let map = keymap_of(catalog(&edited, platform), edited, platform);
+
+        let mut draft = Keymap::from([("file.save".into(), "Shift+LMB".into())]);
+        stored_from(&map, &mut draft);
+
+        let lines: Vec<&str> = draft["file.save"].lines().collect();
+        assert_eq!(lines, ["F7", "F8", "Shift+LMB"], "the keys come first, the mouse line stays");
+    }
+
+    #[test]
     fn saved_shortcuts_win_over_both_clone_modes_regardless_of_command_order() {
         for platform in [Platform::Mac, Platform::Windows] {
             for (clone, key, mods) in [("tool.clone.relative", "6", Mods::NONE), ("tool.clone.absolute", "Ctrl+6", Mods::CMD)] {
@@ -1004,7 +1014,7 @@ mod tests {
 
                     assert_eq!(runs_on(&map, platform, chord).as_deref(), Some(saved), "{platform:?} {key}");
                     assert!(!has_conflict(&keys), "{saved} must leave Settings usable");
-                    assert!(action::Action::Command(binding(clone)).keys(&keys).is_empty());
+                    assert!(keys.displaced_default(clone));
                     assert!(keys.hint(clone).is_none());
                 }
             }
