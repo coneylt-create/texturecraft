@@ -338,24 +338,6 @@ fn pick_point_puts_the_planes_through_the_clicked_point_without_painting() {
 }
 
 #[test]
-<<<<<<< HEAD
-fn a_secondary_press_while_picking_places_nothing() {
-    let mut harness = app_harness();
-    harness.state_mut().run("tool.brush", json!({"symmetryX": true})).unwrap();
-    harness.state_mut().picking_symmetry_plane = true;
-    harness.run_steps(2);
-    let (at, _) = point_on_model(&harness);
-
-    harness.hover_at(at);
-    harness.run_steps(1);
-    harness.event(Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed: true, modifiers: Modifiers::NONE });
-    harness.run_steps(1);
-    harness.event(Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE });
-    harness.run_steps(2);
-
-    assert!(harness.state().picking_symmetry_plane, "a secondary click does not end picking");
-    assert_eq!(harness.state().session.tool.brush.symmetry.offset, [0.0; 3], "and places no plane");
-=======
 fn the_rebound_tool_places_the_plane_and_the_camera_click_does_not() {
     let mut h = app_harness();
     h.state_mut().run("tool.brush", json!({"symmetryX": true})).unwrap();
@@ -374,7 +356,6 @@ fn the_rebound_tool_places_the_plane_and_the_camera_click_does_not() {
     }
     assert!(!h.state().picking_symmetry_plane, "the tool owns Alt and the primary button");
     assert_eq!(h.state().session.tool.brush.symmetry.offset[0], hit.x - model_center(&h).x);
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 }
 
 #[test]

@@ -32,16 +32,8 @@ pub struct LayerPickList {
     open: bool,
 }
 
-<<<<<<< HEAD
-/// R + click at `at` (`point` in viewport pixels): one layer there is selected straight away, several open the list
+/// The layer pick key's click at `at` (`point` in viewport pixels): one layer there is selected straight away, several open the list
 pub(crate) fn click(app: &mut TextureCraftApp, at: Pos2, point: Vec2) {
-=======
-/// The cached label for the texel under the pointer: (texture set, texel, document revision, view) and its text
-type HoverLabel = ((usize, (u32, u32), u64, ViewMode), String);
-
-/// Pick at `at` (`point` in viewport pixels) in the view `bounds`: one layer there is selected straight away, several open the list
-pub(crate) fn click(app: &mut TextureCraftApp, at: Pos2, point: Vec2, bounds: Rect) {
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     let viewport = app.session.viewport;
     match app.session.layers_under(point, viewport) {
         Ok((_, rows)) if rows.len() > 1 => {

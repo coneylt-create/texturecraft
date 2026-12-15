@@ -196,27 +196,6 @@ fn alt_right_drag_zooms_in_to_the_right_and_out_upwards() {
 fn ctrl_alt_left_pans_one_to_one() {
     // A real Ctrl press sets both `ctrl` and `command`
     let ctrl = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
-<<<<<<< HEAD
-    let (mut harness, view) = app();
-    let marks = painted(&harness);
-    let brush = harness.state().session.tool.brush.clone();
-    let before = harness.state().ui.uv_view;
-    let points_per_texel = crate::uv_view_on_screen(&harness).zoom;
-    drag(&mut harness, PointerButton::Primary, Modifiers::ALT | ctrl, start(view), vec2(100.0, -40.0));
-    assert_eq!(harness.state().session.tool.brush, brush, "the brush is left alone");
-    let after = harness.state().ui.uv_view;
-
-    // The document follows the pointer, so the centre moves the other way
-    let moved = vec2(-(after.center[0] - before.center[0]) as f32, -(after.center[1] - before.center[1]) as f32) * points_per_texel as f32;
-    assert!((moved - vec2(100.0, -40.0)).length() < 1.5, "moved {moved:?}");
-    assert_eq!((after.rotation, after.zoom, painted(&harness)), (before.rotation, before.zoom, marks), "only a pan");
-}
-
-/// The middle button pans the 2D view one to one with Alt held as without it, past the Alt chords and the paint tool
-#[test]
-fn alt_middle_and_plain_middle_pan_one_to_one_and_paint_nothing() {
-    for modifiers in [Modifiers::ALT, Modifiers::NONE] {
-=======
     let cases = [
         (PointerButton::Primary, Modifiers::MAC_CMD | Modifiers::COMMAND | Modifiers::ALT),
         (PointerButton::Middle, Modifiers::ALT),
@@ -224,13 +203,12 @@ fn alt_middle_and_plain_middle_pan_one_to_one_and_paint_nothing() {
         (PointerButton::Middle, Modifiers::NONE),
     ];
     for (button, modifiers) in cases {
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
         let (mut harness, view) = app();
         let marks = painted(&harness);
         let brush = harness.state().session.tool.brush.clone();
         let before = harness.state().ui.uv_view;
         let points_per_texel = crate::uv_view_on_screen(&harness).zoom;
-        drag(&mut harness, PointerButton::Middle, modifiers, start(view), vec2(100.0, -40.0));
+        drag(&mut harness, button, modifiers, start(view), vec2(100.0, -40.0));
         assert_eq!(harness.state().session.tool.brush, brush, "{modifiers:?}: the brush is left alone");
         let after = harness.state().ui.uv_view;
 
@@ -338,39 +316,6 @@ fn brush_toggles_preserve_the_chosen_symmetry_axes() {
 }
 
 #[test]
-fn ctrl_alt_can_start_panning_during_a_primary_tool_drag_in_either_view() {
-    for layout in [ViewLayout::Only2D, ViewLayout::Only3D] {
-        let (mut h, view) = app();
-        h.state_mut().ui.layout = layout;
-        h.run_steps(4);
-        let pos = start(view);
-        let button = PointerButton::Primary;
-        h.hover_at(pos);
-        h.run_steps(2);
-        h.event(Event::PointerButton { pos, button, pressed: true, modifiers: Modifiers::NONE });
-        h.run_steps(2);
-        h.hover_at(pos + vec2(12.0, 0.0));
-        h.run_steps(2);
-        let camera = h.state().session.camera;
-        let pan = h.state().ui.uv_pan;
-        let modifiers = Modifiers::CTRL | Modifiers::COMMAND | Modifiers::ALT;
-        h.event(Event::ModifiersChanged(modifiers));
-        h.run_steps(2);
-        let end = pos + vec2(80.0, 30.0);
-        h.hover_at(end);
-        h.run_steps(2);
-        h.event(Event::PointerButton { pos: end, button, pressed: false, modifiers });
-        h.run_steps(2);
-        if layout == ViewLayout::Only2D {
-            assert_ne!(h.state().ui.uv_pan, pan);
-        } else {
-            assert_ne!(h.state().session.camera.target, camera.target);
-            assert_eq!(h.state().session.camera.yaw, camera.yaw);
-        }
-    }
-}
-
-#[test]
 fn ctrl_alt_left_pans_the_3d_camera_and_neither_orbits_it_nor_adjusts_the_brush() {
     let (mut harness, _) = app();
     harness.state_mut().ui.layout = ViewLayout::Only3D;
@@ -405,17 +350,6 @@ fn f_in_baking_mode_resets_the_2d_view_that_baking_draws() {
 }
 
 #[test]
-fn on_mac_middle_drag_zooms_instead_of_panning() {
-    let (mut harness, view) = app();
-    harness.ctx.set_os(egui::os::OperatingSystem::Mac);
-    let before = painted(&harness);
-    drag(&mut harness, PointerButton::Middle, Modifiers::NONE, start(view), egui::vec2(35.0, 20.0));
-    let ui = &harness.state().ui;
-    assert_ne!(ui.uv_zoom, 1.0);
-    assert_eq!((ui.uv_pan, painted(&harness)), ([0.0, 0.0], before));
-}
-
-#[test]
 fn a_rebound_rotation_does_not_paint_or_change_the_brush() {
     let (mut harness, view) = app();
     harness.state_mut().ui.keymap.insert("mouse.rotate".into(), "Alt+Shift+MMB".into());
@@ -424,7 +358,7 @@ fn a_rebound_rotation_does_not_paint_or_change_the_brush() {
 
     drag(&mut harness, PointerButton::Middle, Modifiers::ALT | Modifiers::SHIFT, start(view), vec2(80.0, 0.0));
 
-    assert_ne!(harness.state().ui.uv_rotation, 0.0);
+    assert_ne!(harness.state().ui.uv_view.rotation, 0.0);
     assert_eq!(painted(&harness), before);
     assert_eq!(harness.state().session.tool.brush, brush);
 }

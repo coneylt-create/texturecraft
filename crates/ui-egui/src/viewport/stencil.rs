@@ -9,6 +9,7 @@ use egui::{Color32, Pos2, Ui};
 
 use super::paint_tool::tool_acts;
 use crate::TextureCraftApp;
+use crate::keymap::Mouse;
 use crate::thumbs::AppThumbKey;
 
 /// Stencil turn per point of a primary drag (degrees)
@@ -59,12 +60,10 @@ pub(crate) fn show(app: &TextureCraftApp, ui: &mut Ui, space: &CanvasSpace) {
     });
 }
 
-/// A drag of the stencil while its key is held, which the 3D view's tool holds from the press to the release.
+/// A drag of the stencil while its hold is down, which the 3D view's tool holds from the press to the release.
 // PLAN: vp.A1 names `Gesture::StencilMove` without fields; viewport-w7 holds this value in it (`StencilMove(StencilDrag)`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StencilDrag {
-    /// The button the drag runs with: primary turns, secondary scales, middle moves.
-    button: PointerButton,
     /// The pointer at the last applied sample, from which the next sample's travel is measured. A second pass of a
     /// frame brings the same sample, so it adds no travel.
     last: Pos2,
@@ -72,18 +71,19 @@ pub(crate) struct StencilDrag {
     unsnapped: Option<f32>,
 }
 
-/// Starts a stencil drag at `pointer` when the stencil key is held (the tool's `ToolContext::held`): only while the
+/// Starts a stencil drag at `pointer` when the stencil hold is down (the tool's `ToolContext::held_chord`): only while the
 /// equipped brush tool can act and paints through a stencil that is set, and only with the primary, secondary or
 /// middle button. `None` leaves the press to the tool's other gestures.
 pub(crate) fn begin(app: &TextureCraftApp, pointer: &ToolPointer) -> Option<StencilDrag> {
     let moves = tool_acts(app) && stencil_applies(app) && app.session.tool.stencil.is_some();
     let button = matches!(pointer.button, PointerButton::Primary | PointerButton::Secondary | PointerButton::Middle);
-    (moves && button).then_some(StencilDrag { button: pointer.button, last: pointer.pos, unsnapped: None })
+    (moves && button).then_some(StencilDrag { last: pointer.pos, unsnapped: None })
 }
 
-/// Applies the travel from the last sample to `pointer` in the 3D view of `space`: primary turns the stencil
-/// (in `STENCIL_SNAP_DEGREES` steps while Shift is held), secondary scales it by its horizontal travel, middle moves
-/// its centre by the travel over the view's size. A sample where the pointer did not move changes nothing.
+/// Applies the travel from the last sample to `pointer` in the 3D view of `space`, as the stencil binding the press
+/// began (`Bindings::stencil_action`, which Shift switches between the turn and its snap) says: the turn (in
+/// `STENCIL_SNAP_DEGREES` steps for the snap), the scale by the horizontal travel, or the move of its centre by the
+/// travel over the view's size. A sample where the pointer did not move changes nothing.
 pub(crate) fn drag(app: &mut TextureCraftApp, gesture: &mut StencilDrag, pointer: &ToolPointer, space: &CanvasSpace) {
     let delta = pointer.pos - gesture.last;
     gesture.last = pointer.pos;
@@ -92,25 +92,26 @@ pub(crate) fn drag(app: &mut TextureCraftApp, gesture: &mut StencilDrag, pointer
     }
     let size = space.view.rect.size();
     let Some(stencil) = app.session.tool.stencil.as_mut() else { return };
-    if !pointer.mods.shift {
+    let action = app.bindings.stencil_action(pointer.mods.shift);
+    if action != Some(Mouse::StencilSnap) {
         gesture.unsnapped = None;
     }
     if delta == egui::Vec2::ZERO {
         return;
     }
-    match gesture.button {
-        PointerButton::Primary if pointer.mods.shift => {
+    match action {
+        Some(Mouse::StencilSnap) => {
             let unsnapped = gesture.unsnapped.unwrap_or(stencil.rotation) + delta.x * STENCIL_DEGREES_PER_POINT;
             gesture.unsnapped = Some(unsnapped);
             stencil.rotation = ((unsnapped / STENCIL_SNAP_DEGREES).round() * STENCIL_SNAP_DEGREES).rem_euclid(FULL_TURN);
         }
-        PointerButton::Primary => {
+        Some(Mouse::StencilRotate) => {
             stencil.rotation = (stencil.rotation + delta.x * STENCIL_DEGREES_PER_POINT).rem_euclid(FULL_TURN);
         }
-        PointerButton::Secondary => {
+        Some(Mouse::StencilScale) => {
             stencil.scale = (stencil.scale * (1.0 + delta.x * STENCIL_SCALE_PER_POINT)).clamp(MIN_STENCIL_SCALE, MAX_STENCIL_SCALE);
         }
-        PointerButton::Middle => {
+        Some(Mouse::StencilMove) => {
             stencil.center[0] += delta.x / size.x.max(1.0) * 2.0;
             stencil.center[1] -= delta.y / size.y.max(1.0) * 2.0;
         }
