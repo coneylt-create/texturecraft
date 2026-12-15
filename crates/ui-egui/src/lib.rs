@@ -21,12 +21,9 @@ mod autosave_claim;
 mod autosave_name;
 #[cfg(not(target_arch = "wasm32"))]
 mod autosave_notice;
-<<<<<<< HEAD
-mod axis_gizmo;
-=======
 #[cfg(not(target_arch = "wasm32"))]
 mod autosave_recovery;
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+mod axis_gizmo;
 mod bake_job;
 pub mod bake_mode;
 mod bake_preset;
@@ -46,7 +43,6 @@ mod compare_properties;
 mod compare_settings;
 pub mod control;
 mod decal_drop;
-mod dialog_layer;
 mod display_settings;
 pub mod dock;
 pub mod docking;
@@ -87,13 +83,6 @@ pub mod gpu_incident;
 mod gpu_port_gate;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod gpu_reset;
-<<<<<<< HEAD
-=======
-mod gray_slider;
-mod grid_tile;
-mod held_dialog;
-mod held_dialogs;
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 #[cfg(not(target_arch = "wasm32"))]
 mod high_poly_job;
 mod histogram_cache;
@@ -166,16 +155,10 @@ mod projection_preview;
 mod projector_outline;
 mod properties_panel;
 pub mod properties_popup;
-<<<<<<< HEAD
-=======
-mod property_sheet;
-mod query_field;
-mod rail_popup;
 #[cfg(not(target_arch = "wasm32"))]
 mod recovery_opening;
 #[cfg(not(target_arch = "wasm32"))]
 mod recovery_request;
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 mod reference;
 pub mod render_mode;
 mod resolution_band;
@@ -247,11 +230,7 @@ mod warp_checker;
 pub mod web_assets;
 pub mod web_files;
 pub mod windows;
-<<<<<<< HEAD
-=======
-mod worker_preview;
 pub mod zoom_axis;
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -1665,28 +1644,17 @@ impl eframe::App for TextureCraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_paint_release(ctx);
 
-        // Keep only drops the active dialog can accept before input can be queued for replay
-        if !raw_input.dropped_files.is_empty() {
-            let modal = held_dialogs::HeldDialogs::input_layer(ctx, &self.ui.windows);
-            raw_input.dropped_files.retain(|file| web_files::accepts_drop(modal, file.path()));
-        }
-
         self.paint_release.order_input(raw_input, ctx, self.session.project_id);
         self.before_input(ctx);
-<<<<<<< HEAD
-=======
 
         // Give the runtime AppKit's key equivalents before egui takes the frame's input
         #[cfg(any(target_os = "macos", test))]
         if let Some(native) = &mut self.native_menu {
             native.poll(ctx);
         }
-        pointer_lock::rewrite(ctx, raw_input);
 
-        // Queue mouse commands against the moves actually delivered, after replay and pointer lock
-        let recording_allowed = held_dialogs::HeldDialogs::accepts_input(ctx, settings_window::SETTINGS_WINDOW_ID);
-        self.bindings.route_buttons(ctx, raw_input, recording_allowed && self.ui.windows.editing_shortcuts(), self.session.project_id);
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+        // Queue mouse commands against the moves actually delivered, after replay
+        self.bindings.route_buttons(ctx, raw_input, self.ui.windows.editing_shortcuts(), self.session.project_id);
     }
 
     /// The browser never tells eframe the page is closing, so save often there.
@@ -1767,7 +1735,6 @@ impl eframe::App for TextureCraftApp {
             let dropped = ctx.input(|input| input.raw.dropped_files.clone());
             web_files::dropped_files(self, ctx, &dropped);
         }
-<<<<<<< HEAD
         // `logic` runs before every pass of a frame: the bake is read in the first pass only, so each streamed map
         // reaches a painted frame before the next one replaces it
         if ctx.current_pass_index() == 0 {
@@ -1775,12 +1742,6 @@ impl eframe::App for TextureCraftApp {
         }
         self.bake_map_thumbnails.retain_mesh(ctx, self.session.mesh_id);
         bake_mode::poll_live_preview(self);
-=======
-
-        self.poll_bake(ctx);
-        self.bake_map_thumbnails.retain_mesh(self.session.mesh_id);
-        bake_mode::poll_live_preview(self, ctx);
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
         auto_rebake::poll(self, ctx);
         self.poll_resize();
         #[cfg(not(target_arch = "wasm32"))]
@@ -1837,7 +1798,8 @@ impl eframe::App for TextureCraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         updates_ui::tick(self, ctx);
 
-<<<<<<< HEAD
+        #[cfg(any(target_os = "macos", test))]
+        menus::native::clicks(self, ctx);
         // PLAN: `run_fired` (chrome-w6) also replays `paint_release.take_replayed_shortcuts(project_id)` (R2)
         let fired = std::mem::take(&mut self.fired);
         menus::run_fired(self, ctx, fired);
@@ -1846,21 +1808,6 @@ impl eframe::App for TextureCraftApp {
         self.screen_pick.tick(ctx, self.session.project_id);
         move_on_model::end_when_gone(self);
         export_window::logic(self);
-=======
-        #[cfg(any(target_os = "macos", test))]
-        menus::native::clicks(self, ctx);
-        menus::shortcuts(self, ctx);
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if let Some((events, held)) = self.paint_release.take_replayed_shortcuts(self.session.project_id) {
-                menus::dispatch_forwarded_shortcuts(self, ctx, events, held);
-            }
-            let events = std::mem::take(&mut self.fired_clipboard);
-            menus::forwarded_shortcuts(self, ctx, events, egui::Modifiers::NONE);
-        }
-        screen_pick::sync(self, ctx);
-        move_on_model::end_when_gone(self, ctx);
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
         // The Path tool's curve repaints (a preview while placed) as its points, brush or material change
         if let Err(error) = self.session.path_live() {
@@ -1900,7 +1847,6 @@ impl eframe::App for TextureCraftApp {
             self.ui.mode = state::Mode::Painting;
         }
 
-<<<<<<< HEAD
         self.ui.sync_mode_dock();
         let banner_shown = self.banner.is_some();
         craft::ui::shell::AppShell::new(craft::ui::runtime::env::WindowKey::main())
@@ -1926,42 +1872,6 @@ impl eframe::App for TextureCraftApp {
                 docking::show(app, ui, chrome_hidden);
             })
             .show(ui, self);
-=======
-        let background_enabled = held_dialogs::HeldDialogs::input_layer(&ctx, &self.ui.windows).is_none();
-        // Keep the dialog host interactive while background controls wait
-        ui.add_enabled_ui(background_enabled, |ui| {
-            if !self.ui.hide_ui {
-                titlebar::show(self, ui);
-                banner(self, ui);
-                toolbar::status_bar(self, ui);
-                toolbar::tool_shelf(self, ui);
-                self.ui.sync_mode_dock();
-                if self.ui.mode != state::Mode::Baking && self.ui.toolbar_docks {
-                    toolbar::rail(self, ui);
-                }
-            }
-
-            let hide_ui = self.ui.hide_ui;
-            let tokens = theme::Tokens::get(&ctx);
-
-            // Layer and effect IDs can repeat in a replacement project
-            if self.rename_project_id != self.session.project_id {
-                self.ui.rename = None;
-                self.rename_project_id = self.session.project_id;
-            }
-
-            // The dock keeps the cards' gutter from the bars and rails around it
-            let panel_frame = if hide_ui { egui::Frame::NONE.fill(tokens.viewport) } else { egui::Frame::NONE.fill(tokens.chrome).inner_margin(theme::GUTTER) };
-            egui::CentralPanel::default().frame(panel_frame).show(ui, |ui| {
-                if hide_ui {
-                    viewport::central(self, ui);
-                } else {
-                    docking::show(self, ui);
-                }
-            });
-        });
-        dock::finish_hidden_effect_rename(self);
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
         let hovered_texture_set = self.next_hovered_texture_set.take();
         if self.hovered_texture_set != hovered_texture_set {
@@ -1969,21 +1879,11 @@ impl eframe::App for TextureCraftApp {
             ctx.request_repaint();
         }
 
-<<<<<<< HEAD
         windows::show(self, ui);
         notices::show(self, ui);
-=======
-        windows::show(self, &ctx);
-        menus::after_edit(self, &ctx);
+        menus::after_edit(self, ui.ctx());
         #[cfg(any(target_os = "macos", test))]
-        menus::native::sync(self, &ctx);
-
-        // After every drop target has said whether it takes the dragged asset
-        shelf_drag_ghost::show(&ctx);
-
-        // Finish after the dock and windows have requested their thumbnails
-        self.layer_panel.end(&ctx, &self.session);
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+        menus::native::sync(self, ui.ctx());
 
         #[cfg(not(target_arch = "wasm32"))]
         updates_ui::show(self, &ctx);

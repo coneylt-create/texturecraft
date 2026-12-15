@@ -258,18 +258,10 @@ impl ProjectFacts {
         self.chosen(config).is_none() && self.source_available
     }
 
-<<<<<<< HEAD
     /// Whether OK reads a mesh, which is when the import settings matter.
     fn importing(&self, config: &ProjectConfig) -> bool {
         self.chosen(config).is_some() || (config.reimport && self.source_available)
     }
-=======
-    // Fit the first frame to the viewport and follow the user's resize after that
-    let form_height = (ctx.content_rect().height() - DIALOG_VIEWPORT_MARGIN_POINTS - DIALOG_CHROME_HEIGHT_POINTS)
-        .clamp(crate::project_form::MIN_FORM_HEIGHT_POINTS, crate::project_form::FORM_HEIGHT_POINTS);
-    let dialog = crate::windows::dialog(ctx, crate::windows::PROJECT_CONFIG_DIALOG_ID, tr("Project Configuration"), &mut open)
-        .configure(|window| window.default_size(egui::vec2(DEFAULT_DIALOG_WIDTH_POINTS, form_height + DIALOG_CHROME_HEIGHT_POINTS)));
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
     /// The UV tiles of each texture set, one set per line, named when the project has several.
     fn tiles_text(&self) -> String {

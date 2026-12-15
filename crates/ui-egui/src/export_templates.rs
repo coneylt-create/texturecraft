@@ -41,12 +41,6 @@ pub(crate) use presets::prompt;
 pub(crate) use previews::{MapPreviews, update as update_previews};
 use source_pick::SourcePick;
 
-<<<<<<< HEAD
-=======
-const RENAME_ID: &str = "exp_rename";
-/// The Output templates question's dialog id, whose Escape `menus::shortcuts` handles
-pub(crate) const ASK_DIALOG_ID: &str = "export_template_ask";
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 /// Initial name for a new template
 const NEW_PRESET: &str = "new_export_preset";
 
@@ -398,58 +392,6 @@ fn remove(app: &mut TextureCraftApp, name: String) {
     }
 }
 
-<<<<<<< HEAD
-=======
-/// The open question, if any: Escape or Cancel keeps things as they are.
-pub(crate) fn ask(app: &mut TextureCraftApp, ctx: &egui::Context) {
-    let Some(question) = app.ui.export.ask.clone() else { return };
-
-    // The edit was fixed while the question was open: nothing is dropped any more
-    if matches!(question, Ask::Leave(_)) && unfinished(app).is_none() {
-        app.ui.export.ask = None;
-        return;
-    }
-
-    let mut cancel = false;
-    let mut yes = false;
-    let (title, text, yes_label, no_label) = match &question {
-        Ask::Delete(name) => (
-            tr("Delete Template"),
-            trf("Delete the template \"{name}\"? Its file is removed and this cannot be undone.", &[("name", name)]),
-            tr("Delete"),
-            tr("Cancel"),
-        ),
-        Ask::Leave(_) => (
-            tr("Unfinished Template Edit"),
-            trf(
-                "The last edit of the template \"{name}\" is not saved: {error}. Switching away drops it.",
-                &[("name", &app.ui.export.preset), ("error", &unfinished(app).unwrap_or_default())],
-            ),
-            tr("Discard changes"),
-            tr("Keep editing"),
-        ),
-    };
-    let mut open = true;
-    crate::windows::dialog(ctx, ASK_DIALOG_ID, title, &mut open).configure(|window| window.default_width(360.0)).show(ctx, |ui| {
-        ui.label(text);
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            yes = ui.button(yes_label).clicked();
-            cancel |= ui.button(no_label).clicked();
-        });
-    });
-    if yes {
-        app.ui.export.ask = None;
-        match question {
-            Ask::Delete(name) => remove(app, name),
-            Ask::Leave(act) => perform(app, ctx, act),
-        }
-    } else if cancel || !open {
-        app.ui.export.ask = None;
-    }
-}
-
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 /// Save `preset` as a new user preset (renamed when its name is taken) and select it.
 fn save_new(app: &mut TextureCraftApp, preset: &ExportPreset) -> Option<String> {
     let v = serde_json::to_value(preset).ok()?;
