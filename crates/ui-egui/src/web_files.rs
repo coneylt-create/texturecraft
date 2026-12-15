@@ -2,12 +2,12 @@
 //! Save / Export are downloads; on the desktop, the same calls ask the host's file picker and run
 //! the path-based engine commands (`file.open`, `file.saveAs`, `file.exportTextures`).
 //!
-//! Picks go through the host's `Files` service (`file_dialogs.rs`). A browser drop is
-//! asynchronous: its bytes wait in an inbox until [`poll`] (called every frame) loads them.
-
-use std::sync::{Mutex, PoisonError};
+//! Picks go through the host's `Files` service (`file_dialogs.rs`). Files dropped on the window arrive
+//! through the framework's file drop target ([`DropPolicy`], [`dropped_files`]); a browser drop
+//! arrives with its bytes.
 
 use craft::host::PickRequest;
+use craft::ui::contract::{OsFile, OsFiles};
 use texturecraft_engine::Session;
 use texturecraft_engine::core::PROJECT_EXT;
 #[cfg(any(target_arch = "wasm32", test))]
@@ -16,11 +16,7 @@ use texturecraft_engine::formats::export::sanitize_file_stem;
 use texturecraft_engine::formats::mesh_import::MESH_EXTENSIONS;
 
 use crate::TextureCraftApp;
-<<<<<<< HEAD
 use crate::file_dialogs::Bound;
-=======
-use crate::held_dialogs::HeldDialogs;
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 use crate::i18n::{tr, trf};
 
 /// What File › Open accepts: projects and meshes.
@@ -38,17 +34,6 @@ pub const MATERIAL_EXTS: &[&str] = &["tcmat", "mcmat", "mcraft"];
 
 /// Texture size of a project made from an opened mesh (smaller on the single-threaded web).
 const MESH_RESOLUTION: u32 = if cfg!(target_arch = "wasm32") { 1024 } else { 2048 };
-
-/// Files dropped in the browser, waiting for the next frame: (file name, bytes).
-static INBOX: Mutex<Vec<(String, Vec<u8>)>> = Mutex::new(Vec::new());
-
-/// Load files dropped since the last frame. Call once per frame.
-pub fn poll(app: &mut TextureCraftApp) {
-    let dropped = std::mem::take(&mut *INBOX.lock().unwrap_or_else(PoisonError::into_inner));
-    for (name, bytes) in dropped {
-        load(app, &name, bytes);
-    }
-}
 
 /// Bake mode's mesh pick: one cage, or several high-definition meshes.
 fn bake_mesh_request(cage: bool) -> PickRequest {
@@ -172,53 +157,46 @@ pub fn load(app: &mut TextureCraftApp, name: &str, bytes: Vec<u8>) {
     }
 }
 
-/// A file dropped on the window. Loose desktop images go through Import Resources.
-pub fn dropped(app: &mut TextureCraftApp, ctx: &egui::Context, file: &egui::DroppedFileHandle) {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = ctx;
-        dropped_paths(app, std::iter::once(file.path().to_path_buf()));
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = app;
-        let (file, ctx) = (file.clone(), ctx.clone());
-        wasm_bindgen_futures::spawn_local(async move {
-            let name = file.path().display().to_string();
-            match file.bytes_async().await {
-                Ok(bytes) => INBOX.lock().unwrap_or_else(PoisonError::into_inner).push((name, bytes)),
-                Err(e) => log::warn!("couldn't read dropped file {name}: {e}"),
-            }
-            ctx.request_repaint();
-        });
-    }
+/// What the window's file drop takes. Project Configuration holds the window while it is open: only images
+/// reach through it, to the Import Resources queue behind it. Otherwise the window takes any file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DropPolicy {
+    held: bool,
 }
 
-/// The desktop import queue can accept images while either of its owning forms is open.
-pub(crate) fn accepts_drop(modal: Option<egui::LayerId>, path: &std::path::Path) -> bool {
-    modal.is_none_or(|layer| {
-        cfg!(not(target_arch = "wasm32"))
-            && [crate::windows::IMPORT_RESOURCES_DIALOG_ID, crate::windows::PROJECT_CONFIG_DIALOG_ID].into_iter().any(|id| HeldDialogs::layer(id) == layer)
-            && is_image_path(path)
-    })
+impl DropPolicy {
+    /// The policy for the app's state in this pass.
+    pub(crate) fn of(app: &TextureCraftApp) -> Self {
+        DropPolicy { held: app.framework_dialogs.is_open::<crate::project_config::ProjectConfigDialog>() }
+    }
+
+    /// Whether the window's drop target also takes files while a modal holds the window (desktop only: the
+    /// browser has no Import Resources queue).
+    pub(crate) fn under_modal(self) -> bool {
+        self.held && cfg!(not(target_arch = "wasm32"))
+    }
+
+    /// Whether the window takes `file` under this policy.
+    pub(crate) fn takes(self, file: &OsFile) -> bool {
+        !self.held || is_image_path(file.path.as_deref().unwrap_or_else(|| std::path::Path::new(&file.name)))
+    }
 }
 
 fn is_image_path(path: &std::path::Path) -> bool {
     path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| IMAGE_EXTS.iter().any(|image| extension.eq_ignore_ascii_case(image)))
 }
 
-pub(crate) fn dropped_files(app: &mut TextureCraftApp, ctx: &egui::Context, files: &[egui::DroppedFileHandle]) {
-    let modal = HeldDialogs::input_layer(ctx, &app.ui.windows);
-    let allowed_files = files.iter().filter(|file| accepts_drop(modal, file.path()));
+/// The files the window's drop target took in this pass. A desktop file is a path; a browser file carries its bytes.
+pub(crate) fn dropped_files(app: &mut TextureCraftApp, policy: DropPolicy, files: &OsFiles) {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let paths: Vec<_> = allowed_files.map(|file| file.path().to_path_buf()).collect();
+        let paths: Vec<_> = files.files.iter().filter(|file| policy.takes(file)).filter_map(|file| file.path.clone()).collect();
         if paths.is_empty() {
             return;
         }
 
-        // Images accepted by an open form join the resource queue without opening a PBR dialog
-        if modal.is_some() {
+        // Images accepted by a held window join the resource queue without opening a PBR dialog
+        if policy.held {
             dropped_paths(app, paths);
             return;
         }
@@ -229,8 +207,11 @@ pub(crate) fn dropped_files(app: &mut TextureCraftApp, ctx: &egui::Context, file
         dropped_paths(app, loose_paths);
     }
     #[cfg(target_arch = "wasm32")]
-    for file in allowed_files {
-        dropped(app, ctx, file);
+    for file in files.files.iter().filter(|file| policy.takes(file)) {
+        match &file.bytes {
+            Some(bytes) => load(app, &file.name, bytes.to_vec()),
+            None => log::warn!("couldn't read dropped file {}", file.name),
+        }
     }
 }
 

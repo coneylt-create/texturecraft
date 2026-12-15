@@ -88,7 +88,6 @@ fn create_keeps_the_mesh_buffer_for_retry_and_drops_it_after_success() {
     std::fs::write(&path, TILE_1002_QUAD).unwrap();
     let color_map = dir.join("retry_basecolor.png");
     image::RgbaImage::new(4, 4).save(&color_map).unwrap();
-<<<<<<< HEAD
     control(&mut h, "ui.pbr.open", json!({"files": [color_map]}));
     h.run_steps(3);
     assert!(h.query_all_by_role_and_label(egui::accesskit::Role::Dialog, "Import PBR Textures").next().is_some(), "the PBR import is open");
@@ -103,144 +102,25 @@ fn create_keeps_the_mesh_buffer_for_retry_and_drops_it_after_success() {
     assert_eq!(h.state().session.doc.project.name, "retry");
 }
 
-=======
-    texturecraft_ui_egui::pbr_import::begin(h.state_mut(), serde_json::json!({"files": [color_map]}));
-    h.run_steps(3);
-    assert!(h.state().pbr_import.is_some());
-    h.get_by_role_and_label(Role::Button, "Create").click();
-    h.run_steps(3);
-
-    assert!(h.state().ui.windows.new_project, "the retry waits while the PBR import is open");
-    assert!(buffer.upgrade().is_some());
-    let cancel = h.query_all_by_label("Cancel").find(|button| !button.accesskit_node().is_disabled()).expect("the PBR dialog can be canceled");
-    cancel.click();
-    h.run_steps(3);
-    assert!(h.state().pbr_import.is_none());
-
-    h.get_by_role_and_label(Role::Button, "Create").click();
-    h.run_steps(3);
-
-    assert!(!h.state().ui.windows.new_project);
-    assert!(buffer.upgrade().is_none());
-    assert_eq!(h.state().session.doc.project.name, "retry");
-}
-
 #[test]
 fn replacing_the_project_through_the_command_discards_a_pending_pbr_import() {
     let dir = TempDir::new("new-project-pending-pbr");
     let mut h = harness();
-    h.state_mut().ui.new_project.file = Some(mesh_file(&dir, TILE_1002_QUAD));
-    h.state_mut().ui.new_project.resolution = 128;
-    let params = create_command(&h.state().ui.new_project).unwrap();
+    let form = NewProject { file: Some(mesh_file(&dir, TILE_1002_QUAD)), resolution: 128, ..NewProject::default() };
+    let params = create_command(&form).unwrap();
     let color_map = dir.join("pending_basecolor.png");
     image::RgbaImage::new(4, 4).save(&color_map).unwrap();
-    texturecraft_ui_egui::pbr_import::begin(h.state_mut(), serde_json::json!({"files": [color_map]}));
-    assert!(h.state().pbr_import.is_some());
+    control(&mut h, "ui.pbr.open", json!({"files": [color_map]}));
+    h.run_steps(3);
+    assert!(h.query_all_by_role_and_label(Role::Dialog, "Import PBR Textures").next().is_some(), "the PBR import is open");
 
     assert!(h.state_mut().run("file.new", params).is_some());
+    h.run_steps(3);
 
     assert_eq!(h.state().session.doc.project.name, "tiles");
-    assert!(h.state().pbr_import.is_none(), "a replacement cannot keep the previous project's pending import");
+    assert!(h.query_by_label("Import PBR Textures").is_none(), "a replacement cannot keep the previous project's pending import");
 }
 
-fn disabled(h: &Harness<'_, TextureCraftApp>, role: Role, label: &str) -> bool {
-    h.get_by_role_and_label(role, label).accesskit_node().is_disabled()
-}
-
-#[test]
-fn the_uv_layout_control_is_disabled_when_uv_tiles_are_off() {
-    let h = harness();
-
-    assert!(disabled(&h, Role::RadioButton, "Keep UV tiles together per material"));
-}
-
-#[test]
-fn rebuild_mesh_uvs_is_off_by_default_and_toggles_with_space() {
-    let mut h = harness();
-    let rebuild = h.get_by_role_and_label(Role::CheckBox, "Rebuild mesh UVs");
-
-    assert!(!rebuild.accesskit_node().is_disabled());
-    assert_eq!(rebuild.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
-
-    rebuild.focus();
-    h.run_steps(2);
-    h.key_press(egui::Key::Space);
-    h.run_steps(2);
-
-    let rebuild = h.get_by_role_and_label(Role::CheckBox, "Rebuild mesh UVs");
-    assert_eq!(rebuild.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
-    assert!(h.state().ui.new_project.rebuild_uvs);
-}
-
-#[test]
-fn create_waits_for_a_mesh_file() {
-    let mut h = harness();
-
-    assert!(disabled(&h, Role::Button, "Create"));
-
-    let dir = TempDir::new("new-project-create-enabled");
-    h.state_mut().ui.new_project.file = Some(mesh_file(&dir, TILE_1002_QUAD));
-    h.run_steps(2);
-
-    assert!(!disabled(&h, Role::Button, "Create"));
-    assert!(h.query_by_label("tiles.obj").is_some(), "the chosen file is shown");
-}
-
-#[test]
-fn settings_not_available_yet_are_disabled_with_a_hint() {
-    let mut h = harness();
-    let unavailable = [
-        (Role::CheckBox, "Compute tangent space per fragment"),
-        (Role::RadioButton, "Use a separate texture set for each tile"),
-        (Role::RadioButton, "Custom unit scale"),
-        (Role::CheckBox, "Scale material fills in real-world units"),
-    ];
-    for (role, label) in unavailable {
-        assert!(disabled(&h, role, label), "{label} is disabled");
-    }
-    assert!(!disabled(&h, Role::RadioButton, "Use the mesh file’s unit scale"));
-
-    for (role, label) in unavailable {
-        let center = h.get_by_role_and_label(role, label).rect().center();
-        h.hover_at(egui::pos2(1.0, 1.0));
-        h.run_steps(2);
-        assert!(h.query_by_label(NOT_AVAILABLE).is_none(), "no hint before hovering {label}");
-        h.hover_at(center);
-        h.run_steps(30);
-        assert!(h.query_by_label(NOT_AVAILABLE).is_some(), "hovering {label} says it is not available yet");
-    }
-}
-
-#[test]
-fn opencolorio_shows_its_settings_disabled_and_creates_legacy() {
-    let mut h = harness();
-
-    assert!(h.query_by_label("OpenColorIO configuration").is_none(), "Legacy shows only the working color space");
-    assert!(h.query_by_label(OCIO_NOT_AVAILABLE).is_none(), "no OpenColorIO hint while Legacy is chosen");
-
-    h.get_by_value("Legacy").scroll_to_me();
-    h.run_steps(3);
-    h.get_by_value("Legacy").click();
-    h.run_steps(3);
-    h.get_by_label("OpenColorIO").click();
-    h.run_steps(3);
-
-    assert!(h.query_by_label(OCIO_NOT_AVAILABLE).is_some(), "the dropdown's hover hint says OpenColorIO is not available yet");
-    for label in ["OpenColorIO configuration", "Configuration file", "Standard sRGB color space", "Auto detect color spaces", "Material color space default"] {
-        assert!(h.query_by_label(label).is_some(), "{label} is shown");
-    }
-    assert!(h.query_by_label("ACEScg").is_some(), "the OpenColorIO working color space");
-    let ocio_config = h.get_by_value("ACES 2.0");
-    assert!(ocio_config.accesskit_node().is_disabled(), "the OpenColorIO settings are disabled");
-    let center = ocio_config.rect().center();
-    h.hover_at(center);
-    h.run_steps(30);
-    assert!(h.query_by_label(NOT_AVAILABLE).is_some(), "with the not-available hint");
-    let params = create_command(&texturecraft_ui_egui::state::NewProject { file: Some("a.obj".into()), ..h.state().ui.new_project.clone() }).unwrap();
-    assert!(params.get("colorManagement").is_none(), "nothing about color management reaches the command");
-}
-
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 #[test]
 fn the_menu_opens_a_fresh_form_after_cancel() {
     let mut h = harness();
