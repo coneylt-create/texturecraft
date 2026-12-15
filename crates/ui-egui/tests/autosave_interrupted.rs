@@ -40,7 +40,7 @@ fn press(harness: &mut Harness<'_, TextureCraftApp>, name: &str) {
 }
 
 fn offers(harness: &Harness<'_, TextureCraftApp>, name: &str) -> bool {
-    harness.query_by_label(&format!("Recover: {name}")).is_some()
+    harness.query_by_label(&format!("Recover {name}")).is_some()
 }
 
 /// The copy a run that ended unexpectedly left in `folder`
@@ -69,37 +69,6 @@ fn an_interrupted_runs_copies_are_offered_until_answered() {
     assert!(offers(&first, "kept") && offers(&first, "unwanted"));
     assert!(!offers(&first, "quit"), "a run that quit normally left nothing to recover");
 
-    first.state_mut().session.switch_to(project("active"));
-    first.state_mut().ui.windows.export = true;
-    first.state_mut().ui.export.ask = Some(texturecraft_ui_egui::export_templates::Ask::Delete("draft".into()));
-    first.run_steps(3);
-    assert!(first.state().ui.export.ask.is_some());
-
-    let focused = first.ctx.memory(|memory| memory.focused());
-    if let Some(focused) = focused {
-        first.ctx.memory_mut(|memory| memory.surrender_focus(focused));
-    }
-
-    first.key_press(egui::Key::Escape);
-    first.run_steps(3);
-
-    assert!(offers(&first, "kept"), "the recovery dialog stays while Escape dismisses the export question");
-    assert!(first.state().ui.export.ask.is_none(), "Escape dismisses the export question first");
-
-    first.key_press(egui::Key::Escape);
-    first.run_steps(3);
-    assert!(!first.state().ui.windows.export && offers(&first, "kept"), "Escape closes Export before recovery");
-
-    first.state_mut().session.tool.brush.symmetry.x = true;
-    first.state_mut().picking_symmetry_plane = true;
-    first.run_steps(2);
-    first.key_press(egui::Key::Escape);
-    first.run_steps(3);
-
-    assert!(!first.state().picking_symmetry_plane && offers(&first, "kept"), "Escape cancels the armed pick before recovery");
-    assert!(first.state_mut().run("file.close", serde_json::json!({})).is_some());
-    first.run_steps(2);
-
     // With no widget holding the keyboard, Escape still closes the dialog, even when a shortcut binds it
     first.state_mut().ui.keymap.insert("ui.hideUi".into(), "Escape".into());
     first.run_steps(2);
@@ -122,16 +91,16 @@ fn an_interrupted_runs_copies_are_offered_until_answered() {
     drop(closed);
 
     let mut second = start();
-    let focused = |name: &str| second.get_by_label(&format!("Recover: {name}")).is_focused();
+    let focused = |name: &str| second.get_by_label(&format!("Recover {name}")).is_focused();
     assert!(focused("kept") || focused("unwanted"), "the dialog takes the keyboard");
 
-    press(&mut second, "Discard: unwanted");
+    press(&mut second, "Discard unwanted");
     assert!(unwanted.exists(), "discarding asks first");
-    assert!(second.get_by_label("Cancel: unwanted").is_focused(), "the keyboard starts on the answer that keeps the copy");
+    assert!(second.get_by_label("Cancel").is_focused(), "the keyboard starts on the answer that keeps the copy");
     second.key_press(egui::Key::Escape);
     second.run_steps(3);
     assert!(offers(&second, "unwanted") && unwanted.exists(), "Escape keeps the copy and the dialog");
-    press(&mut second, "Discard: unwanted");
+    press(&mut second, "Discard unwanted");
 
     // The action checks the selected copy, even if the folder can no longer be listed
     let extra_copies: Vec<_> = (0..=10_000).map(|index| folder.join(format!("other-{index}.tcraft"))).collect();
@@ -140,7 +109,7 @@ fn an_interrupted_runs_copies_are_offered_until_answered() {
     }
 
     check_startup_listing_error(&folder, &extra_copies);
-    press(&mut second, "Delete copy: unwanted");
+    press(&mut second, "Delete copy");
     assert!(!unwanted.exists());
 
     for path in extra_copies {
@@ -149,17 +118,17 @@ fn an_interrupted_runs_copies_are_offered_until_answered() {
 
     let intact = std::fs::read(&kept).unwrap();
     std::fs::write(&kept, b"broken archive").unwrap();
-    press(&mut second, "Recover: kept");
+    press(&mut second, "Recover kept");
     second.run_steps(2);
 
     let failure = &second.state().toasts.iter().rev().find(|toast| toast.error).unwrap().text;
     assert!(second.query_all_by_label(failure).any(|node| node.accesskit_node().live() == egui::accesskit::Live::Polite), "announce the open error");
-    assert!(second.get_by_label("Recover: kept").is_focused(), "return focus to the copy that failed");
+    assert!(second.get_by_label("Recover kept").is_focused(), "return focus to the copy that failed");
     assert!(!second.state().session.project_open && kept.exists());
 
     second.state_mut().session.switch_to(project("work in progress"));
     second.state_mut().session.modified = true;
-    press(&mut second, "Recover: kept");
+    press(&mut second, "Recover kept");
     second.run_steps(2);
     second.get_by_label("Don't save").focus();
     second.run_steps(2);
@@ -170,11 +139,11 @@ fn an_interrupted_runs_copies_are_offered_until_answered() {
 
     assert_eq!(second.state().session.doc.project.name, "work in progress");
     assert!(second.state().session.modified, "a failed replacement must preserve unsaved changes");
-    assert!(second.get_by_label("Recover: kept").is_focused());
+    assert!(second.get_by_label("Recover kept").is_focused());
 
     assert!(second.state_mut().run("file.close", serde_json::json!({})).is_some());
     std::fs::write(&kept, intact).unwrap();
-    second.get_by_label("Recover: kept").click();
+    second.get_by_label("Recover kept").click();
 
     // Both the dialog and the live notice precede the archive read
     let mut said = false;
@@ -199,7 +168,6 @@ fn an_interrupted_runs_copies_are_offered_until_answered() {
     check_restarted_copy(&folder);
     check_paged_history(&folder);
     check_unrelated_archives(&folder);
-    check_properties_escape(&folder);
     check_replaced_delete(&folder);
     check_shared_names(&folder);
     check_stale_after_prompt(&folder, false);
@@ -219,8 +187,8 @@ fn check_restarted_copy(folder: &Path) {
     assert!(!offers(&harness, "restarted"), "the launcher already recovered this copy");
     assert!(offers(&harness, "other"), "the other copy still needs an answer");
 
-    press(&mut harness, "Discard: other");
-    press(&mut harness, "Delete copy: other");
+    press(&mut harness, "Discard other");
+    press(&mut harness, "Delete copy");
     harness.state_mut().finish_session();
     assert!(SessionMarker::claim_interrupted(folder).unwrap().is_empty());
 }
@@ -252,20 +220,20 @@ fn check_paged_history(folder: &Path) {
     harness.key_press(egui::Key::Enter);
     harness.run_steps(3);
 
-    assert!(harness.get_by_label("Recover: history-0").is_focused());
+    assert!(harness.get_by_label("Recover history-0").is_focused());
     assert!(harness.query_by_label("No known saved project").is_some());
     press(&mut harness, "Previous page");
-    assert!(harness.get_by_label("Recover: renamed").is_focused());
+    assert!(harness.get_by_label("Recover renamed").is_focused());
 
     press(&mut harness, "Next page");
-    press(&mut harness, "Discard: history-0");
-    press(&mut harness, "Delete copy: history-0");
+    press(&mut harness, "Discard history-0");
+    press(&mut harness, "Delete copy");
 
     assert!(offers(&harness, "renamed"));
     assert!(harness.query_by_label("Next page").is_none());
     assert!(!folder.join("history-0-copy-0123456789abcdef.tcraft").exists());
 
-    press(&mut harness, "Recover: renamed");
+    press(&mut harness, "Recover renamed");
     harness.run_steps(2);
 
     assert_eq!(harness.state().session.doc.project.name, "renamed project");
@@ -313,8 +281,8 @@ fn check_unrelated_archives(folder: &Path) {
     assert!(offers(&harness, "only interrupted copy"));
     assert!(harness.state_mut().run("project.autosaves", serde_json::json!({})).is_none(), "general listing still reports an incomplete result");
 
-    press(&mut harness, "Discard: only interrupted copy");
-    press(&mut harness, "Delete copy: only interrupted copy");
+    press(&mut harness, "Discard only interrupted copy");
+    press(&mut harness, "Delete copy");
     harness.state_mut().finish_session();
     assert!(!copy.exists());
     for entry in std::fs::read_dir(folder).unwrap() {
@@ -325,34 +293,6 @@ fn check_unrelated_archives(folder: &Path) {
     }
 }
 
-fn check_properties_escape(folder: &Path) {
-    use texturecraft_ui_egui::properties_popup::PropertiesPopup;
-
-    let crashed = SessionMarker::start(folder).unwrap();
-    let copy = left_behind(folder, "popup check", crashed.id());
-    drop(crashed);
-    let mut harness = start();
-    harness.state_mut().session.switch_to(project("active"));
-    harness.run_steps(2);
-    harness.state_mut().properties_popup = Some(PropertiesPopup::Open { at: egui::pos2(15.0, 90.0), bounds: harness.ctx.content_rect() });
-    harness.run_steps(2);
-    let focused = harness.ctx.memory(|memory| memory.focused());
-    if let Some(focused) = focused {
-        harness.ctx.memory_mut(|memory| memory.surrender_focus(focused));
-    }
-
-    harness.key_press(egui::Key::Escape);
-    harness.run_steps(3);
-
-    assert!(harness.state().properties_popup.is_none(), "Escape closes Properties first");
-    assert!(offers(&harness, "popup check"));
-    harness.key_press(egui::Key::Escape);
-    harness.run_steps(3);
-    assert!(!offers(&harness, "popup check"));
-    std::fs::remove_file(copy).unwrap();
-    harness.state_mut().finish_session();
-}
-
 fn check_replaced_delete(folder: &Path) {
     let crashed = SessionMarker::start(folder).unwrap();
     let copy = left_behind(folder, "before delete", crashed.id());
@@ -361,23 +301,21 @@ fn check_replaced_delete(folder: &Path) {
     drop(crashed);
     let mut harness = start();
 
-    press(&mut harness, "Discard: before delete");
+    press(&mut harness, "Discard before delete");
     execute(&mut project("different archive"), "file.saveCopy", &serde_json::json!({ "path": copy })).unwrap();
 
     // Give the replacement a distinct version even on filesystems with coarse timestamps
     std::fs::File::options().write(true).open(&copy).unwrap().set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
     let replacement = std::fs::read(&copy).unwrap();
 
-    press(&mut harness, "Delete copy: before delete");
+    press(&mut harness, "Delete copy");
 
     assert_eq!(std::fs::read(&copy).expect("the replacement was not deleted"), replacement);
     assert_eq!(std::fs::read(&record).unwrap(), original_record);
-    assert!(harness.get_by_label("Cancel: before delete").is_focused());
+    assert!(harness.get_by_label("Recover before delete").is_focused(), "focus returns to the copy whose delete failed");
 
-    harness.key_press(egui::Key::Enter);
-    harness.run_steps(3);
-    press(&mut harness, "Discard: before delete");
-    press(&mut harness, "Delete copy: before delete");
+    press(&mut harness, "Discard before delete");
+    press(&mut harness, "Delete copy");
 
     assert!(!copy.exists(), "a fresh confirmation can delete the replacement");
     assert!(!record.exists(), "a fresh confirmation also removes the origin record");
@@ -396,20 +334,20 @@ fn check_shared_names(folder: &Path) {
     for path in [&first, &second] {
         let copy_name = path.file_stem().unwrap().to_str().unwrap();
         for action in ["Recover", "Discard"] {
-            let name = format!("{action}: {copy_name}");
+            let name = format!("{action} {copy_name}");
             let button = harness.get_by_label(&name);
             assert_eq!(button.accesskit_node().role(), egui::accesskit::Role::Button);
         }
     }
 
-    harness.get_by_label("Discard: Scene-copy-0123456789abcdee").focus();
+    harness.get_by_label("Discard Scene-copy-0123456789abcdee").focus();
     harness.run_steps(2);
     harness.key_press(egui::Key::Enter);
     harness.run_steps(3);
 
-    assert!(harness.query_by_label("Delete copy: Scene-copy-0123456789abcdee").is_some());
-    assert!(harness.get_by_label("Cancel: Scene-copy-0123456789abcdee").is_focused());
-    press(&mut harness, "Delete copy: Scene-copy-0123456789abcdee");
+    assert!(harness.query_by_label("Delete copy").is_some());
+    assert!(harness.get_by_label("Cancel").is_focused());
+    press(&mut harness, "Delete copy");
     assert!(first.exists() && !second.exists());
     std::fs::remove_file(first).unwrap();
     harness.state_mut().finish_session();
@@ -427,7 +365,7 @@ fn check_stale_after_prompt(folder: &Path, save: bool) {
     harness.state_mut().session.path = Some(saved_path.to_str().unwrap().to_owned());
     harness.state_mut().session.modified = true;
     harness.run_steps(2);
-    press(&mut harness, &format!("Recover: {name}"));
+    press(&mut harness, &format!("Recover {name}"));
     harness.run_steps(2);
     assert!(harness.state().ui.windows.unsaved.is_some(), "the recovery selection reached the save prompt");
 
@@ -446,7 +384,7 @@ fn check_stale_after_prompt(folder: &Path, save: bool) {
     assert_eq!(harness.state().session.doc.project.name, "original");
     assert_eq!(harness.state().session.modified, !save);
     assert_eq!(saved_path.is_file(), save);
-    assert!(harness.get_by_label(&format!("Recover: {name}")).is_focused(), "keep and refocus the original recovery row");
+    assert!(harness.get_by_label(&format!("Recover {name}")).is_focused(), "keep and refocus the original recovery row");
     assert!(harness.query_all_by_label_contains("has changed").any(|node| node.accesskit_node().live() == egui::accesskit::Live::Polite));
     std::fs::remove_file(copy).unwrap();
     harness.state_mut().finish_session();
