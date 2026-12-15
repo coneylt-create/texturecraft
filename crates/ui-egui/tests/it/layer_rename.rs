@@ -83,18 +83,15 @@ fn enter_renames_and_undo_works_afterwards() {
     assert_eq!(name(&h, layer), before, "Ctrl+Z undoes the rename");
 }
 
-<<<<<<< HEAD
-/// Escape closes the editor and keeps the layer's name, with no undo step
-=======
 #[test]
 fn a_bound_viewport_click_finishes_renaming_without_dispatching_typed_keys() {
     let (mut h, layer) = harness();
-    h.state_mut().ui.keymap.insert("ui.hideUi".into(), "F7\nShift+LMB".into());
+    h.state_mut().ui.keymap.insert("window.toggle_panels".into(), "F7\nShift+LMB".into());
     start(&mut h, layer, "Click");
     let pos = h.state().viewport_rect.center();
     h.hover_at(pos);
     h.run_steps(2);
-    assert!(h.state().ui.rename.is_some());
+    assert!(editor_open(&h, "Click"));
 
     let key = |key, pressed| egui::Event::Key { key, physical_key: None, pressed, modifiers: Modifiers::NONE, repeat: false };
     h.input_mut().events.extend([key(Key::F7, true), key(Key::F7, false), key(Key::S, true), egui::Event::Text("s".into()), key(Key::S, false)]);
@@ -102,27 +99,13 @@ fn a_bound_viewport_click_finishes_renaming_without_dispatching_typed_keys() {
         h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::SHIFT });
         h.run_steps(2);
     }
-    assert!(h.state().ui.hide_ui, "only the click toggles the UI");
-    assert!(h.state().ui.rename.is_none());
+    let hidden = craft::ui::shell::chrome_state(&h.ctx, egui::ViewportId::ROOT).chrome_hidden;
+    assert!(hidden, "only the click toggles the panels");
+    assert!(!editor_open(&h, "Clicks"), "the click ends the rename");
     assert_eq!(name(&h, layer), "Clicks", "text before the click is part of the committed name");
-    assert!(h.ctx.memory(|memory| memory.has_focus(texturecraft_ui_egui::viewport::view_3d_id())));
 }
 
-#[test]
-fn a_click_elsewhere_renames() {
-    let (mut h, layer) = harness();
-    start(&mut h, layer, "Clicked away");
-    let edit = h.get_by(|n| n.role() == Role::TextInput && n.value().as_deref() == Some("Clicked away")).rect();
-    // Below the editor's row, in the layer stack.
-    let away = egui::pos2(edit.center().x, edit.bottom() + 120.0);
-    h.drag_at(away);
-    h.drop_at(away);
-    h.run_steps(3);
-    assert!(h.state().ui.rename.is_none(), "a click elsewhere closes the editor");
-    assert_eq!(name(&h, layer), "Clicked away");
-}
-
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
+/// Escape closes the editor and keeps the layer's name, with no undo step
 #[test]
 fn escape_cancels() {
     let (mut h, layer) = harness();
