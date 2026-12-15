@@ -51,6 +51,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, sync: &mut PendingSyn
     // borrows the app for its tool
     let mut chords = std::mem::take(&mut app.viewport_tool.uv_chords);
     chords.speeds(app.ui.prefs.orbit_scale(), app.ui.prefs.drag_zoom_scale());
+    chords.bindings(&app.bindings);
 
     // The old 2D view zoomed with the plain wheel and let the texture leave the pane
     let mut navigation = NavigationOptions::default();
@@ -112,9 +113,8 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, sync: &mut PendingSyn
                     if let Some(pass) = tool_pass(&body.env) {
                         let host = ToolHost::new().stand_in(StandInKey::Alt, &mut chords);
                         let hosted = host.run(ui, &pass, &mut ViewportTool::new(app, ToolTarget::Uv));
-                        // V held with the Clone tool picks the clone source, so its right click is not the popup's
-                        // PLAN: assumed `ToolHostResponse::held(&self, key: Key) -> bool`, the keys down in the host's pass (L-146 #45, a viewport-w1 framework hunk)
-                        v_held = clone_source_held(app, &|key| hosted.held(key));
+                        // The clone source hold with the Clone tool picks the clone source, so its right click is not the popup's
+                        v_held = clone_source_held(app, &|chord: &craft::keymap::Chord, also| hosted.held_chord(chord, also));
                         tool_view = hosted.view;
                         context = hosted.context;
                     }

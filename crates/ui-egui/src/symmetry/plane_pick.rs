@@ -44,47 +44,20 @@ pub(crate) fn armed(app: &mut TextureCraftApp) -> bool {
         return false;
     }
 
-<<<<<<< HEAD
-=======
-    if !movable_axes(&app.session.tool.brush.symmetry).contains(&true) {
-        app.picking_symmetry_plane = false;
-        return false;
-    }
-
-    ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
-    ui.painter_at(rect).text(
-        pos2(rect.center().x, rect.top() + HINT_INSET),
-        Align2::CENTER_TOP,
-        tr("Click the model to place the symmetry plane there (Esc cancels)"),
-        FontId::proportional(HINT_SIZE),
-        Color32::WHITE,
-    );
-
-    if response.clicked_by(PointerButton::Primary)
-        && let Some(pointer) = response.interact_pointer_pos()
-    {
-        let local = Vec2::new(pointer.x - rect.left(), pointer.y - rect.top());
-        if let Some(hit) = app.session.pick(local, app.session.viewport) {
-            let offset = offsets_through(&app.session.tool.brush.symmetry, app.session.mesh.bounds(), hit.pos);
-            app.run("tool.brush", serde_json::json!({"symmetryOffset": offset}));
-            app.picking_symmetry_plane = false;
-        }
-    }
-
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     true
 }
 
 /// A click at `pos` (screen points) while picking: on the model it places the planes there and ends picking; off the
-/// model picking stays on. Returns whether picking owns the click, so nothing paints under it. Alt leaves the planes
-/// where they are, as Alt is the view's navigation modifier. The tool calls it for a primary-button release with no
+/// model picking stays on. Returns whether picking owns the click, so nothing paints under it. A camera gesture
+/// leaves the planes where they are and is not owned by picking. The tool calls it for a primary-button release with no
 /// drag only, so a press that turns into a drag picks nothing
 pub(crate) fn press(app: &mut TextureCraftApp, pos: Pos2, mods: Mods) -> bool {
     if !armed(app) {
         return false;
     }
-    if mods.alt {
-        return true;
+    // A press that is a camera gesture under the user's mouse bindings navigates instead of placing the planes
+    if crate::viewport::navigation_chord(&app.bindings, craft::behavior::PointerButton::Primary, mods).is_some() {
+        return false;
     }
 
     let view = app.viewport_rect;

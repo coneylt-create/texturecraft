@@ -152,8 +152,9 @@ fn path_keys_wait_behind_a_dialog() {
     execute(&mut session, "tool.select", &json!({"tool": "path"})).unwrap();
     execute(&mut session, "tool.path", &json!({"uvPoints": [[0.2, 0.5], [0.5, 0.5], [0.8, 0.5]], "commit": false})).unwrap();
     let mut h = harness(session, ViewLayout::Only2D);
-    focus(&mut h, view_2d_id());
-    h.state_mut().ui.windows.about = true;
+    focus(&mut h, VIEW_2D);
+    let ctx = h.ctx.clone();
+    texturecraft_ui_egui::menus::invoke(h.state_mut(), &ctx, "ui.about");
     h.run_steps(3);
 
     for key in [Key::Backspace, Key::Enter] {
@@ -178,10 +179,7 @@ fn held_keys_work_with_the_view_focused() {
     hold_and_right_drag(&mut h, Key::S);
     assert_ne!(scale(&h), before, "S + right drag scales the stencil");
     assert_eq!(h.state().session.camera.yaw, yaw, "instead of turning the camera");
-<<<<<<< HEAD
     assert!(view_focused(&h, VIEW_3D));
-=======
-    assert_eq!(focused(&h), Some(view_3d_id()));
 
     let previous = scale(&h);
     h.state_mut().ui.keymap.insert("ui.hold.stencil".into(), "K".into());
@@ -197,7 +195,6 @@ fn held_keys_work_with_the_view_focused() {
     hold_and_right_drag(&mut h, Key::K);
     assert_eq!(scale(&h), previous);
     assert_ne!(h.state().session.tool.stencil.as_ref().unwrap().rotation, rotation, "snap uses its new button");
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 }
 
 fn hold_and_right_drag(h: &mut AppHarness, key: Key) {
@@ -223,18 +220,12 @@ fn escape_and_enter_answer_a_question_with_a_view_focused() {
     for (key, reset) in [(Key::Escape, false), (Key::Enter, true)] {
         // The question opens over the focused view, which takes no focus while it waits
         let mut h = harness(sample(), ViewLayout::Only3D);
-<<<<<<< HEAD
         // The view holds the focus when the question opens over it
         focus(&mut h, VIEW_3D);
         let ctx = h.ctx.clone();
         texturecraft_ui_egui::menus::invoke(h.state_mut(), &ctx, "ui.resetUi");
         h.run_steps(3);
         assert!(h.state().framework_dialogs.is_open::<StandardPrompt>(), "the question is open");
-=======
-        focus(&mut h, view_3d_id());
-        h.state_mut().ui.windows.confirm_reset_ui = true;
-        h.run_steps(3);
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
         press(&mut h, Modifiers::NONE, key);
         assert!(!h.state().framework_dialogs.is_open::<StandardPrompt>(), "{key:?} answers the question");
         assert_eq!(h.state().ui.layout == ViewLayout::Split, reset, "only Enter resets the layout");
@@ -246,7 +237,7 @@ fn a_viewport_button_can_share_an_application_action_with_a_key() {
     let mut h = harness(sample(), ViewLayout::Only3D);
     h.state_mut().ui.keymap.insert("ui.hideUi".into(), "F7\nShift+LMB".into());
     h.run_steps(3);
-    focus(&mut h, view_3d_id());
+    focus(&mut h, VIEW_3D);
     let pos = h.state().viewport_rect.center();
     h.hover_at(pos);
     h.run_steps(2);
