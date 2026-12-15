@@ -5,7 +5,7 @@ use craft::behavior::PointerButton;
 use craft::host::queue::Priority;
 use craft::ui::canvas::{CanvasSpace, ToolPointer};
 use craft::ui::primitives::StrokeWidth;
-use egui::{Color32, Pos2, Ui};
+use egui::{Pos2, Rect, Ui, pos2};
 
 use super::paint_tool::tool_acts;
 use crate::TextureCraftApp;
@@ -48,13 +48,14 @@ pub(crate) fn show(app: &TextureCraftApp, ui: &mut Ui, space: &CanvasSpace) {
     let side = rect.width().max(rect.height());
     let Some(texture) = app.thumbs.texture(ui.ctx(), &AppThumbKey::stencil(image), side, Priority::VISIBLE) else { return };
     let image_aspect = image.width as f32 / image.height.max(1) as f32;
-    // The opacity is the document's own value: the stencil is document content laid over the view, not a themed mark.
-    let tint = Color32::from_white_alpha((stencil.opacity.clamp(0.0, 1.0) * f32::from(u8::MAX)) as u8);
-    let painter = ui.painter_at(rect);
-    let [top_left, top_right, bottom_right, bottom_left] = crate::stencil_sheet::paint_stencil(&painter, rect, texture, stencil, image_aspect, tint, false);
+    let [top_left, top_right, bottom_right, bottom_left] = crate::stencil_sheet::stencil_corners(rect, stencil, image_aspect);
 
     let outline = [top_left, top_right, bottom_right, bottom_left, top_left];
     space.paint_overlay(ui, |draw, _| {
+        // The opacity is the document's own value: the stencil is document content laid over the view, not a themed mark.
+        draw.faded(stencil.opacity, |draw| {
+            draw.texture_quad([top_left, top_right, bottom_right, bottom_left], texture, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)));
+        });
         let line = draw.role(|colors| colors.overlay.stroke);
         draw.dashed(&outline, draw.dashes(), StrokeWidth::Thin, line);
     });
