@@ -30,7 +30,7 @@ pub(crate) fn nested(ui: &mut Ui, draft: &mut SettingsDraft) {
     let Some(state) = draft.shortcuts.as_mut() else { return };
     let platform = craft::keymap::egui::platform(ui.ctx());
     let mut map = keymap::resolved(&draft.keymap, platform);
-    let options = options();
+    let options = options(&draft.keymap, platform);
     let outcome = ShortcutsDialog::new(&mut map).options(&options).show(ui, state).outcome;
     let open = state.is_open();
 
@@ -61,15 +61,14 @@ pub(crate) fn open_on(draft: &mut SettingsDraft) {
     }
 }
 
-/// TextureCraft's dialog: one shortcut per command (the stored keymap holds one), a recorded key that
+/// TextureCraft's dialog: the most alternatives per command the framework keeps, a recorded key that
 /// another command holds asks first, a key kept for a function to come is refused, and the keys the
 /// views read from code are listed as fixed rows.
-fn options() -> Options {
+fn options(keymap: &keymap::Keymap, platform: craft::keymap::Platform) -> Options {
     Options::default().with(|o| {
         o.title = Some(tr("Keyboard Shortcuts").to_owned());
         o.conflicts = ConflictMode::Ask;
-        o.bindings_per_command = 1;
-        o.fixed = fixed_rows();
+        o.fixed = fixed_rows(keymap, platform);
         o.accept = Some(Box::new(|_: &CommandDef, binding: &craft::keymap::Binding| match keymap::reserved_by(binding.trigger.chord) {
             Some(row) => Err(trf("Reserved for {action}", &[("action", &tr(row.label))])),
             None => Ok(()),
@@ -77,10 +76,11 @@ fn options() -> Options {
     })
 }
 
-/// The rows the dialog lists without editing them: the mouse gestures, the hold keys, the views'
-/// fixed gestures, and the reference's rows TextureCraft has no function for. A row on a key carries
-/// its chord, so a command bound to the same key is pointed out.
-fn fixed_rows() -> Vec<FixedRow> {
+/// The rows the dialog lists without editing them: the mouse gestures and hold keys of the views as
+/// `keymap` sets them, and the reference's rows TextureCraft has no function for. A row on a key carries
+/// its chord, so a command bound to the same key is pointed out. The hold keys are also rows of their
+/// own that the dialog edits; the mouse buttons are not editable here.
+fn fixed_rows(keymap: &keymap::Keymap, platform: craft::keymap::Platform) -> Vec<FixedRow> {
     let keyed = |group: &str, label: &str, keys: &str| {
         let row = FixedRow::new(tr(group), tr(label), keys);
         match keymap::parse(keys) {
@@ -90,11 +90,9 @@ fn fixed_rows() -> Vec<FixedRow> {
     };
 
     // Mouse buttons share their names with the arrow keys, so these rows carry no chord
-    let mouse = keymap::MOUSE_SHORTCUTS.iter().map(|(action, binding)| FixedRow::new(tr("Mouse shortcuts"), tr(action), *binding));
-    let modifiers = keymap::MODIFIER_SHORTCUTS.iter().map(|(action, key)| keyed("Modifiers shortcuts", action, key));
-    let gestures = keymap::fixed_gestures().into_iter().map(|(gesture, what)| FixedRow::new(tr("Viewport and brush (fixed)"), what, gesture));
+    let gestures = keymap::gestures(keymap, platform).into_iter().map(|(gesture, what)| FixedRow::new(tr("Viewport and brush (fixed)"), what, gesture));
     let unavailable = keymap::REFERENCE_ACTIONS.iter().chain(keymap::NOT_AVAILABLE_ACTIONS.iter().map(|(_, row)| row));
     let unavailable = unavailable.map(|row| keyed(row.group, row.label, row.default.unwrap_or("")));
 
-    mouse.chain(modifiers).chain(gestures).chain(unavailable).collect()
+    gestures.chain(unavailable).collect()
 }
