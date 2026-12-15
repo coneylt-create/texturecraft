@@ -423,6 +423,8 @@ fn rows_list(
         .id_salt(("texture_set_list", owner))
         .select(select_mode)
         .selection(Bind::given(selection))
+        // A Cmd/Ctrl click in the Baking list picks that set alone, as a plain click does: only Shift makes a range
+        .command_click(mode == SetListMode::Baking)
         .tree(true)
         .header(false)
         .columns(columns)
@@ -527,6 +529,7 @@ fn apply_events(app: &mut TextureCraftApp, mode: SetListMode, rows: &[SetRow], o
                 }
             }
             CollectionEvent::Selection { change: SelectionChange::Toggle(key), .. } => select(app, *key),
+            CollectionEvent::CommandClick { key, .. } => select(app, *key),
             // The project always has an active set: the list keeps it rather than showing none picked
             CollectionEvent::Selection { change: SelectionChange::Clear, .. } => {}
             CollectionEvent::Toggle(edit) => {

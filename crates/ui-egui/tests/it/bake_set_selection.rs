@@ -126,6 +126,13 @@ fn shift_click_checks_a_mixed_map_and_check_all_changes_only_the_range() {
         set.maps.select(BakedMap::ALL);
     }
     assert_eq!(settings(&harness), expected);
+
+    select(&mut harness, 1, Modifiers::COMMAND);
+    assert_eq!(
+        ((0..4).map(|index| row_selected(&harness, index)).collect::<Vec<_>>(), harness.state().session.ts()),
+        ([false, true, false, false].to_vec(), 1),
+        "a Cmd/Ctrl click picks the clicked set alone, as a plain click does"
+    );
 }
 
 #[test]
