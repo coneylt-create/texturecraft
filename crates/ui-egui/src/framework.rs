@@ -19,6 +19,7 @@ use craft::ui::runtime::commands::CommandInput;
 use craft::ui::runtime::env::{RootEnv, Scale};
 use craft::ui::runtime::frame::{FrameInput, FrameOutput};
 use craft::ui::runtime::keys::{Intent, with_window_intents};
+use craft::ui::runtime::windows::{WindowAction, WindowHost};
 #[cfg(not(target_arch = "wasm32"))]
 use craft::ui::runtime::pen::PenSource;
 use craft::ui::shell::embed::{self, CloseDecision};
@@ -73,7 +74,6 @@ fn install_with(ctx: &egui::Context, shell: ShellInfo, windows: Arc<dyn WindowSy
         spec = spec.frame(frame);
     }
 
-<<<<<<< HEAD
     // The pen pressure craft-tablet's adapter reads reaches the canvases through the runtime's tablet feed
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -84,16 +84,13 @@ fn install_with(ctx: &egui::Context, shell: ShellInfo, windows: Arc<dyn WindowSy
 
     ctx.data_mut(|data| data.insert_temp(windowing_id(), windowing));
     let fonts = crate::fonts::ui_fonts(crate::i18n::current().code);
-    embed::install(ctx, spec, &fonts).map(drop).map_err(|error| format!("the UI runtime could not be installed: {error}"))
-=======
-    embed::install(ctx, spec, &ui_fonts()).map_err(|error| format!("the UI runtime could not be installed: {error}"))?;
+    embed::install(ctx, spec, &fonts).map(drop).map_err(|error| format!("the UI runtime could not be installed: {error}"))?;
 
     // Let the runtime track the pen before hiding its touch events from egui
     #[cfg(windows)]
     ctx.add_plugin(pen_contact_filter::PenContactFilter);
 
     Ok(())
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 }
 
 /// Installs the runtime on the desktop window's context, once, before the first pass, with the window's `frame`
@@ -120,25 +117,6 @@ pub(crate) fn host() -> Arc<Host> {
     )
 }
 
-<<<<<<< HEAD
-=======
-/// TextureCraft's keymap owns Quit and uses F6 for the orthographic camera. Unbind the framework's quit,
-/// pane switching and Shift+Tab panel toggle. TextureCraft uses Tab for Hide UI.
-/// Overrides are keyed by command id, which the command sets give.
-fn command_overrides() -> Arc<Overrides> {
-    static OVERRIDES: OnceLock<Arc<Overrides>> = OnceLock::new();
-    OVERRIDES
-        .get_or_init(|| {
-            let mut overrides = Overrides::new();
-            for id in [QuitCommand::Quit.id(), NavCommand::NextPane.id(), NavCommand::PreviousPane.id(), ChromeCommand::TogglePanelsKeepTools.id()] {
-                overrides.insert(id, Vec::new());
-            }
-            Arc::new(overrides)
-        })
-        .clone()
-}
-
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 impl TextureCraftApp {
     /// The framework's part of `App::raw_input_hook`, once per frame before the first pass: takes what the runtime
     /// gathered since the last frame and gives the coming passes the root values and the commands.
@@ -154,7 +132,6 @@ impl TextureCraftApp {
     /// The root values and commands of this frame. The commands `output` fired join `fired`, which `menus::run_fired`
     /// runs this frame; the shortcut overrides follow the stored shortcuts.
     pub(crate) fn frame_input(&mut self, ctx: &egui::Context, output: FrameOutput, scale: f32) -> FrameInput {
-<<<<<<< HEAD
         self.fired.extend(output.fired);
 
         // The one keymap sync and command-state refresh of the frame, before the pass reads them
@@ -175,51 +152,28 @@ impl TextureCraftApp {
             commands = commands.catalog(catalog);
         }
         FrameInput::new(root).commands(commands).host(Arc::clone(&self.framework_host))
-=======
-        let editing = self.ui.windows.editing_shortcuts();
-        let input_blocked = crate::docking::input_blocked(self, ctx);
-        for (viewport, toggle) in &output.chrome_toggles {
-            if !editing && !input_blocked && *viewport == ViewportId::ROOT && *toggle == ChromeToggle::Panels {
-                self.ui.hide_ui = !self.ui.hide_ui;
-            }
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        self.fired_clipboard.extend(clipboard_events(&output));
-        use crate::theme::Brightness;
-        let mode = match self.ui.prefs.brightness {
-            Brightness::Light | Brightness::MediumLight => craft_theme::Mode::Light,
-            Brightness::Dark | Brightness::MediumDark => craft_theme::Mode::Dark,
-        };
-        let mut root = RootEnv::new().mode(mode).scale(Scale::new(scale));
-        if let Some(theme) = crate::library_theme::library_theme(ctx, &crate::theme::Tokens::get(ctx)) {
-            root = root.library_theme(theme);
-        }
-
-        // Tab moves focus while a dialog holds the window
-        root.tab_toggles_chrome = !editing && !input_blocked && crate::keymap::shortcut_of(&self.ui.keymap, "ui.hideUi") == Some("Tab");
-        let app_modal = input_blocked.then_some(ViewportId::ROOT);
-        FrameInput::new(root).commands(CommandInput::new().overrides(command_overrides())).host(Arc::clone(&self.framework_host)).app_modal(app_modal)
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     }
 
-    /// Continue a Quit that the Unsaved Changes dialog accepted.
+    /// Whether a modal (a dialog the framework holds, or Settings) has the window's input.
+    fn modal_open(&self) -> bool {
+        self.framework_dialogs.shows_modal() || self.ui.windows.settings
+    }
+
+    /// Continue a Quit that the Unsaved Changes dialog accepted: the close it asks for goes through [`Self::close_path`]
+    /// as confirmed, whatever else is open.
     pub(crate) fn close_after_quit_prompt(&mut self, ctx: &egui::Context) {
         self.confirmed_quit_project = Some(self.session.project_id);
-        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        let _ = WindowHost::of(ctx).act(egui::ViewportId::ROOT, WindowAction::Close);
     }
 
-    /// Hold a root close while a modal is open. Otherwise check for unsaved changes before quitting.
+    /// The framework's part of `App::logic`, after TextureCraft's own: the root window's close path. A close waits
+    /// while a modal is open, as the Quit its own question accepted does not. Unsaved changes hold the window open
+    /// while the Unsaved Changes dialog asks ([`crate::windows::close_requested`]); otherwise it closes.
     pub fn close_path(&mut self, ctx: &egui::Context) {
         let confirmed_quit = self.confirmed_quit_project.take() == Some(self.session.project_id);
 
         embed::logic(ctx, || {
-            let top_modal = ctx.memory(|memory| memory.top_modal_layer());
-
-            // Eframe returns Close on the next frame while egui still remembers the dismissed prompt
-            let dismissed_quit_prompt = confirmed_quit
-                && self.ui.windows.unsaved.is_none()
-                && top_modal == Some(crate::held_dialogs::HeldDialogs::layer(crate::windows::UNSAVED_DIALOG_ID));
-            if (top_modal.is_some() && !dismissed_quit_prompt) || crate::windows::close_requested(self) { CloseDecision::Hold } else { CloseDecision::Close }
+            if (!confirmed_quit && self.modal_open()) || crate::windows::close_requested(self) { CloseDecision::Hold } else { CloseDecision::Close }
         });
     }
 }
@@ -233,26 +187,10 @@ fn feed_pen(ctx: &egui::Context) {
     pen.set(craft::tablet::egui::pen_force(ctx).map(craft::behavior::PointerSample::new));
 }
 
-<<<<<<< HEAD
 /// The widget that has the keyboard, none while a document canvas (the 3D or 2D view) has it: a focused view leaves
 /// the keyboard to TextureCraft's shortcuts, as with nothing focused.
 pub(crate) fn focused_widget(ctx: &egui::Context) -> Option<egui::Id> {
     ctx.memory(|memory| memory.focused()).filter(|_| !craft::ui::runtime::focus::document_focused(ctx))
-=======
-/// Declares the view `id`, an egui widget drawn in this pass, as a document canvas of the window. With nothing or the
-/// view focused, the edit chords and the clipboard events stay in egui's input for TextureCraft's shortcuts, and a bare
-/// Tab is the runtime's chrome toggle (`frame_input`). Tab and Shift+Tab stop at the view, Shift+Tab moves on from it,
-/// and a click gives it no focus.
-pub(crate) fn host_canvas(ctx: &egui::Context, id: egui::Id) {
-    const KEYS: KeyUse = KeyUse::CANVAS.with_edits(EditSet::ALL);
-    craft_ui::runtime::focus::host_canvas(ctx, id, KEYS);
-}
-
-/// The control with the keyboard. Views and dialog frames leave their shortcuts to the app.
-pub(crate) fn focused_widget(ctx: &egui::Context) -> Option<egui::Id> {
-    use crate::viewport::{view_2d_id, view_3d_id};
-    ctx.memory(crate::held_dialogs::HeldDialogs::focused_control).filter(|focused| ![view_3d_id(), view_2d_id()].contains(focused))
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 }
 
 /// Whether a control has the keyboard.

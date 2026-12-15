@@ -72,11 +72,8 @@ mod mask_export;
 mod mask_fill_rows;
 mod mask_paint_grayscale;
 mod mask_value_swap;
-<<<<<<< HEAD
 mod menu_states;
-=======
 mod modal_dialogs;
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 mod named_layouts;
 mod nav_buttons;
 mod new_project_baked_maps;
