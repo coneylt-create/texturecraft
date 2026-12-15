@@ -316,6 +316,39 @@ fn brush_toggles_preserve_the_chosen_symmetry_axes() {
 }
 
 #[test]
+fn ctrl_alt_can_start_panning_during_a_primary_tool_drag_in_either_view() {
+    for layout in [ViewLayout::Only2D, ViewLayout::Only3D] {
+        let (mut h, view) = app();
+        h.state_mut().ui.layout = layout;
+        h.run_steps(4);
+        let pos = start(view);
+        let button = PointerButton::Primary;
+        h.hover_at(pos);
+        h.run_steps(2);
+        h.event(Event::PointerButton { pos, button, pressed: true, modifiers: Modifiers::NONE });
+        h.run_steps(2);
+        h.hover_at(pos + vec2(12.0, 0.0));
+        h.run_steps(2);
+        let camera = h.state().session.camera;
+        let centre = h.state().ui.uv_view.center;
+        let modifiers = Modifiers::CTRL | Modifiers::COMMAND | Modifiers::ALT;
+        h.event(Event::ModifiersChanged(modifiers));
+        h.run_steps(2);
+        let end = pos + vec2(80.0, 30.0);
+        h.hover_at(end);
+        h.run_steps(2);
+        h.event(Event::PointerButton { pos: end, button, pressed: false, modifiers });
+        h.run_steps(2);
+        if layout == ViewLayout::Only2D {
+            assert_ne!(h.state().ui.uv_view.center, centre);
+        } else {
+            assert_ne!(h.state().session.camera.target, camera.target);
+            assert_eq!(h.state().session.camera.yaw, camera.yaw);
+        }
+    }
+}
+
+#[test]
 fn ctrl_alt_left_pans_the_3d_camera_and_neither_orbits_it_nor_adjusts_the_brush() {
     let (mut harness, _) = app();
     harness.state_mut().ui.layout = ViewLayout::Only3D;
@@ -347,6 +380,18 @@ fn f_in_baking_mode_resets_the_2d_view_that_baking_draws() {
     harness.run_steps(4);
     let (width, height) = atlas(&harness);
     assert_framed(&harness, width, [width / 2.0, height / 2.0], reference);
+}
+
+#[test]
+fn on_mac_middle_drag_zooms_instead_of_panning() {
+    let (mut harness, view) = app();
+    harness.ctx.set_os(egui::os::OperatingSystem::Mac);
+    let before = painted(&harness);
+    let (zoom, centre) = (harness.state().ui.uv_view.zoom, harness.state().ui.uv_view.center);
+    drag(&mut harness, PointerButton::Middle, Modifiers::NONE, start(view), egui::vec2(35.0, 20.0));
+    let ui = &harness.state().ui;
+    assert_ne!(ui.uv_view.zoom, zoom);
+    assert_eq!((ui.uv_view.center, painted(&harness)), (centre, before));
 }
 
 #[test]

@@ -1,10 +1,12 @@
 //! The 2D (UV) pane: the active texture set's atlas on a framework canvas whose bound `CanvasView` is the one 2D view
-//! state (`UiState::uv_view`). The canvas pans with the middle button and zooms with the wheel itself; the Alt chords
-//! are its Alt stand-in ([`UvViewChords`]); every other press is the viewport tool's.
+//! state (`UiState::uv_view`). The canvas pans with the middle button and zooms with the wheel itself; on macOS the
+//! middle button is the viewport tool's, whose middle drag zooms. The Alt chords are its Alt stand-in
+//! ([`UvViewChords`]), which also takes a plain tool drag over when a camera chord goes down mid-drag; every other
+//! press is the viewport tool's.
 // PLAN: `mod view_2d;` in the viewport module is viewport-w4's line.
 
 use craft::behavior::kurbo::{Point, Rect as DocRect, Size, Vec2 as DocVec};
-use craft::ui::canvas::{Canvas, NavigationOptions, StandInKey, ToolHost, ViewTarget, WheelScheme, canvas_space, tool_pass};
+use craft::ui::canvas::{Canvas, MiddlePress, NavigationOptions, StandInKey, ToolHost, ViewTarget, WheelScheme, canvas_space, tool_pass};
 use craft::ui::canvas_controls::CanvasGrid;
 use craft::ui::contract::{Bind, Show as _, ShowContainer as _};
 use craft::ui::runtime::env::with_env;
@@ -57,6 +59,10 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, sync: &mut PendingSyn
     let mut navigation = NavigationOptions::default();
     navigation.wheel = WheelScheme::Zoom;
     navigation.overscroll = true;
+    // On macOS the middle drag zooms and never pans: the viewport tool takes it
+    if app.bindings.platform().is_mac() {
+        navigation.middle_press = MiddlePress::Tool;
+    }
 
     let (width, height) = (f64::from(atlas.0.max(1)), f64::from(atlas.1.max(1)));
     let mut tool_view = None;
