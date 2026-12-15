@@ -86,6 +86,12 @@ pub(crate) struct ViewportToolState {
     pub(crate) hover_uv: Option<Vec2>,
 }
 
+/// Whether a press of `button` with `mods` held is the 2D view's middle drag zoom: on macOS the middle button zooms
+/// under the zoom binding (`navigate::chord`), and the 2D canvas leaves it to the tool there.
+fn uv_middle_zooms(bindings: &crate::keymap::Bindings, button: PointerButton, mods: Mods) -> bool {
+    button == PointerButton::Middle && bindings.platform().is_mac() && super::navigate::chord(bindings, button, mods) == Some(NavMove::Zoom)
+}
+
 /// A click a mouse binding makes on the model: the pick runs when the press is released where it began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PickClick {
@@ -688,6 +694,12 @@ impl CanvasTool for ViewportTool<'_> {
             }
         }
 
+        // On macOS the 2D view leaves the middle button to the tool, whose middle drag zooms the view
+        if target == ViewTarget::Uv && uv_middle_zooms(&app.bindings, pointer.button, pointer.mods) {
+            app.viewport_tool.gesture = Some(Gesture::Navigate(NavMove::Zoom));
+            return ToolAction::Claimed;
+        }
+
         if target == ViewTarget::Scene {
             app.viewport_tool.pick_click = pick_click(&app.bindings, pointer.button, pointer.mods).map(|click| (click, pointer.pos));
             if let Some(navigation) = super::navigate::chord(&app.bindings, pointer.button, pointer.mods) {
@@ -729,6 +741,12 @@ impl CanvasTool for ViewportTool<'_> {
 
         let pressure = pointer.sample.pressure;
         match &mut gesture {
+            // The 2D view's one camera gesture of its own is the macOS middle drag zoom
+            Gesture::Navigate(_) if target == ViewTarget::Uv => {
+                if let Some(space) = space.as_ref() {
+                    cx.set_view(crate::uv_view::drag_zoomed(space, pointer.pos - last, f64::from(app.ui.prefs.drag_zoom_scale())));
+                }
+            }
             Gesture::Navigate(navigation) => super::navigate::drag(app, navigation, pointer.pos - last, rect),
             Gesture::Stroke { end } => {
                 if app.session.stroke_active() {
@@ -1016,6 +1034,7 @@ impl CanvasTool for ViewportTool<'_> {
                     || resize_axes(&app.bindings, button, mods).is_some()
                     || pick_click(&app.bindings, button, mods).is_some()
             }
+            ViewTarget::Uv if uv_middle_zooms(&app.bindings, button, mods) => true,
             // An Alt press is the view's own (its turn, zoom and pan stand-in)
             ViewTarget::Uv if mods.alt => false,
             ViewTarget::Uv if button == PointerButton::Primary => {

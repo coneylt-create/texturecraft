@@ -295,6 +295,12 @@ impl CanvasTool for AltNavigation {
         self.takes && mods.alt && Self::chord(&self.moves, button, mods).is_some()
     }
 
+    /// A camera chord pressed during a plain tool drag takes the drag over: the stroke ends where it is and the camera
+    /// moves for the rest of the press, as production hands a tool drag to the camera
+    fn takes_over(&self, button: PointerButton, mods: Mods) -> bool {
+        self.takes(button, mods)
+    }
+
     /// The Alt orbit, pan and zoom only move the camera, so a popup stays open over them (L-156c)
     fn view_only(&self) -> bool {
         true
