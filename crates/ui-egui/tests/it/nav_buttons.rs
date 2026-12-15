@@ -3,11 +3,16 @@
 
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect, Role, vec2};
 use egui_kittest::Harness;
+<<<<<<< HEAD
 use egui_kittest::kittest::{NodeT, Queryable};
+=======
+use egui_kittest::kittest::Queryable;
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 use texturecraft_ui_egui::TextureCraftApp;
 use texturecraft_ui_egui::nav_buttons::NavView;
 use texturecraft_ui_egui::state::{UiState, ViewLayout};
 use texturecraft_ui_egui::ui_state_store::UiStateStore;
+use texturecraft_ui_egui::zoom_axis::ZoomAxis;
 
 mod memory_storage;
 
@@ -67,6 +72,40 @@ fn drag_button(harness: &mut Harness<'_, TextureCraftApp>, word: &str, by: egui:
     drag(harness, from, from + by);
 }
 
+<<<<<<< HEAD
+=======
+fn hover_zoom_button(harness: &mut Harness<'_, TextureCraftApp>, view: Rect, kind: NavView) {
+    harness.state_mut().ui.prefs.language = "en".into();
+    harness.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    let button = button_rect(view, kind, NavButton::Zoom).expect("the Zoom button is shown");
+
+    harness.hover_at(button.center());
+    harness.run_steps(8);
+}
+
+/// What painting changes: the undo steps and the tiles the selected layer's base color has allocated
+fn history(harness: &Harness<'_, TextureCraftApp>) -> (Vec<String>, usize) {
+    let session = &harness.state().session;
+    let layer = session.selected_layer().expect("a selected layer");
+    let tiles = session.doc.pixels.layer(layer, texturecraft_engine::core::Channel::BaseColor).map_or(0, |image| image.allocated_count());
+    (session.history_labels(), tiles)
+}
+
+#[test]
+fn dragging_the_orbit_button_turns_the_camera_and_paints_nothing() {
+    let (mut harness, view) = app(ViewLayout::Only3D);
+    fill_views(&mut harness);
+    let (camera, labels) = (harness.state().session.camera, history(&harness));
+
+    drag_button(&mut harness, view, NavView::Scene, NavButton::Orbit, vec2(40.0, 20.0));
+
+    let after = harness.state().session.camera;
+    assert!(after.yaw != camera.yaw && after.pitch != camera.pitch, "orbit: {camera:?} -> {after:?}");
+    assert_eq!((after.target, after.distance), (camera.target, camera.distance), "only the angles change");
+    assert_eq!(history(&harness), labels, "nothing painted");
+}
+
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 #[test]
 fn orbit_button_turns_the_camera_as_far_as_the_mouse_drag_does() {
     let (mut harness, _) = app(ViewLayout::Only3D);
@@ -139,6 +178,82 @@ fn the_2d_view_pans_and_zooms_with_its_buttons() {
 }
 
 #[test]
+<<<<<<< HEAD
+=======
+fn the_scene_zoom_button_follows_the_horizontal_axis() {
+    let (mut harness, view) = app(ViewLayout::Only3D);
+    harness.state_mut().ui.prefs.zoom_axis = ZoomAxis::Horizontal;
+    let camera_distance = harness.state().session.camera.distance;
+
+    drag_button(&mut harness, view, NavView::Scene, NavButton::Zoom, vec2(0.0, -40.0));
+    let after_vertical_drag = harness.state().session.camera.distance;
+    drag_button(&mut harness, view, NavView::Scene, NavButton::Zoom, vec2(40.0, 0.0));
+
+    assert_eq!(after_vertical_drag, camera_distance);
+    assert!(harness.state().session.camera.distance < camera_distance);
+
+    hover_zoom_button(&mut harness, view, NavView::Scene);
+    assert!(harness.query_all_by_label("Zoom: press and drag right to zoom in, left to zoom out").next().is_some());
+
+    harness.state_mut().ui.prefs.zoom_inverse = true;
+    harness.run_steps(3);
+    assert!(harness.query_all_by_label("Zoom: press and drag left to zoom in, right to zoom out").next().is_some());
+}
+
+#[test]
+fn the_uv_zoom_button_follows_the_horizontal_axis() {
+    let (mut harness, view) = app(ViewLayout::Only2D);
+    harness.state_mut().ui.prefs.zoom_axis = ZoomAxis::Horizontal;
+    let uv_zoom = harness.state().ui.uv_zoom;
+
+    drag_button(&mut harness, view, NavView::Uv, NavButton::Zoom, vec2(0.0, -40.0));
+    let after_vertical_drag = harness.state().ui.uv_zoom;
+    drag_button(&mut harness, view, NavView::Uv, NavButton::Zoom, vec2(40.0, 0.0));
+
+    assert_eq!(after_vertical_drag, uv_zoom);
+    assert!(harness.state().ui.uv_zoom > uv_zoom);
+
+    harness.state_mut().ui.prefs.zoom_inverse = true;
+    hover_zoom_button(&mut harness, view, NavView::Uv);
+    assert!(harness.query_all_by_label("Zoom: press and drag right to zoom in, left to zoom out").next().is_some());
+}
+
+#[test]
+fn the_same_drags_paint_where_there_is_no_button() {
+    let (mut harness, view) = app(ViewLayout::Only3D);
+    fill_views(&mut harness);
+    harness.state_mut().ui.nav_buttons = false;
+    harness.run_steps(2);
+    let labels = history(&harness);
+    drag_button(&mut harness, view, NavView::Scene, NavButton::Orbit, vec2(40.0, 20.0));
+    assert!(history(&harness) != labels, "with the buttons off the press paints, so the other tests prove the buttons stop it");
+
+    let (mut harness, view) = app(ViewLayout::Only2D);
+    fill_views(&mut harness);
+    harness.state_mut().ui.nav_buttons = false;
+    harness.run_steps(2);
+    let labels = history(&harness);
+    drag_button(&mut harness, view, NavView::Uv, NavButton::Pan, vec2(40.0, 20.0));
+    assert!(history(&harness) != labels, "the 2D view paints there too");
+}
+
+#[test]
+fn a_press_in_the_gap_between_buttons_or_in_the_margin_paints_nothing() {
+    for (layout, kind) in [(ViewLayout::Only3D, NavView::Scene), (ViewLayout::Only2D, NavView::Uv)] {
+        let (mut harness, view) = app(layout);
+        fill_views(&mut harness);
+        let first = button_rect(view, kind, kind.buttons()[0]).unwrap();
+        let labels = history(&harness);
+        let gap = first.left_bottom() + vec2(15.0, 2.0);
+        drag(&mut harness, gap, gap + vec2(30.0, 10.0));
+        let margin = first.right_center() + vec2(3.0, 0.0);
+        drag(&mut harness, margin, margin + vec2(-30.0, 10.0));
+        assert_eq!(history(&harness), labels, "{kind:?}: nothing painted");
+    }
+}
+
+#[test]
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 fn buttons_stay_clear_of_the_pickers_the_gizmo_and_the_split_divider_at_1280_by_800() {
     let (harness, _) = app(ViewLayout::Split);
     let view = harness.state().viewport_rect;

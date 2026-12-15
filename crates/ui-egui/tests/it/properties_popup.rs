@@ -90,6 +90,20 @@ fn drag(harness: &mut Harness<'_, TextureCraftApp>, button: PointerButton, from:
 }
 
 #[test]
+fn a_modified_context_shortcut_opens_the_popup() {
+    let mut h = harness();
+    h.state_mut().ui.keymap.insert("mouse.context".into(), "Shift+LMB".into());
+    let pos = view_center(&h);
+    h.hover_at(pos);
+    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::SHIFT });
+        h.run_steps(SETTLE_FRAMES);
+    }
+    assert!(is_open(&h));
+}
+
+#[test]
 fn a_right_click_opens_the_popup_at_the_cursor_in_both_views() {
     let mut harness = harness();
     let center = view_center(&harness);
@@ -127,6 +141,134 @@ fn right_drags_keep_their_gestures_and_never_open_it() {
     }
 }
 
+<<<<<<< HEAD
+=======
+#[test]
+fn a_click_outside_closes_it_without_painting() {
+    let mut harness = harness();
+    let center = view_center(&harness);
+    let outside = harness.state().viewport_rect.left_center() + vec2(20.0, 0.0);
+    let history = harness.state().session.history_labels().len();
+    click(&mut harness, PointerButton::Secondary, center);
+    assert!(is_open(&harness));
+
+    click(&mut harness, PointerButton::Primary, outside);
+    assert_eq!(harness.state().properties_popup, None);
+    assert_eq!(harness.state().session.history_labels().len(), history, "the closing click doesn't paint");
+
+    click(&mut harness, PointerButton::Secondary, center);
+    click(&mut harness, PointerButton::Secondary, outside);
+    assert_eq!(harness.state().properties_popup, None, "a right click outside closes it and doesn't reopen it");
+}
+
+#[test]
+fn escape_closes_it() {
+    let mut harness = harness();
+    let center = view_center(&harness);
+    click(&mut harness, PointerButton::Secondary, center);
+    assert!(is_open(&harness));
+    harness.key_press(Key::Escape);
+    harness.run_steps(2);
+    assert_eq!(harness.state().properties_popup, None);
+}
+
+#[test]
+fn the_viewport_popup_waits_while_about_is_open() {
+    let mut h = harness();
+    let center = view_center(&h);
+    click(&mut h, PointerButton::Secondary, center);
+    let popup = h.ctx.memory(|memory| memory.area_rect(properties_popup::area_id())).unwrap();
+    let has_popup_slider = |h: &Harness<'_, TextureCraftApp>| h.query_all_by_role_and_label(Role::Slider, "Size").any(|node| popup.contains_rect(node.rect()));
+    assert!(has_popup_slider(&h));
+
+    // The native menu can invoke About without sending a pointer press to the viewport
+    let ctx = h.ctx.clone();
+    texturecraft_ui_egui::menus::invoke(h.state_mut(), &ctx, "ui.about");
+    h.run_steps(1);
+
+    assert!(!has_popup_slider(&h), "the popup is hidden from the first dialog frame");
+    h.run_steps(SETTLE_FRAMES);
+    assert!(h.query_by_role_and_label(Role::Window, "About TextureCraft").is_some());
+    assert!(!has_popup_slider(&h), "the popup stays hidden while About owns input");
+
+    h.state_mut().ui.windows.about = false;
+    h.run_steps(SETTLE_FRAMES);
+
+    assert!(has_popup_slider(&h), "the popup is usable again after About closes");
+}
+
+#[test]
+fn dragging_its_size_slider_changes_the_brush() {
+    let mut harness = harness();
+    let center = view_center(&harness);
+    click(&mut harness, PointerButton::Secondary, center);
+    let popup = harness.ctx.memory(|memory| memory.area_rect(properties_popup::area_id())).unwrap();
+
+    // The Size band holds a slider of the same name, its track right of the label
+    let slider = harness
+        .query_all_by_role(egui::Role::Slider)
+        .filter(|node| node.accesskit_node().label().as_deref() == Some("Size"))
+        .map(|node| node.rect())
+        .find(|rect| popup.contains_rect(*rect))
+        .unwrap();
+    let track_y = slider.center().y;
+    let size = harness.state().session.tool.brush.size;
+    let drop = egui::pos2(popup.right() - DROP_LEFT_OF_POPUP_EDGE, track_y);
+    harness.drag_at(egui::pos2(slider.left() + SLIDER_END_INSET, track_y));
+    harness.run_steps(DRAG_STEP_FRAMES);
+    harness.hover_at(drop);
+    harness.run_steps(DRAG_STEP_FRAMES);
+    harness.drop_at(drop);
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert!(harness.state().session.tool.brush.size > size, "{size} -> {}", harness.state().session.tool.brush.size);
+    assert!(is_open(&harness), "editing it keeps it open");
+}
+
+#[test]
+fn it_shows_what_the_properties_panel_shows() {
+    let mut harness = harness();
+    let fill = harness.state().session.doc.project.layers.values().find(|layer| matches!(layer.kind, LayerKind::Fill(_))).map(|layer| layer.id.0).unwrap();
+    let selected = texturecraft_engine::execute(&mut harness.state_mut().session, "layer.select", &json!({"layer": fill}));
+
+    assert!(selected.is_ok(), "{selected:?}");
+
+    let projected = texturecraft_engine::execute(&mut harness.state_mut().session, "layer.fill.projection", &json!({"layer": fill, "projection": "uv"}));
+
+    assert!(projected.is_ok(), "{projected:?}");
+
+    harness.run_steps(3);
+
+    let center = view_center(&harness);
+    click(&mut harness, PointerButton::Secondary, center);
+    let popup = harness.ctx.memory(|memory| memory.area_rect(properties_popup::area_id())).unwrap();
+    let in_popup = |label: &str| harness.query_all_by_label(label).any(|node| popup.contains_rect(node.rect()));
+    assert!(in_popup("UV projection"), "a selected fill shows its fill settings");
+    assert!(!in_popup("Minimum Size (%)"), "not the brush's");
+}
+
+#[test]
+fn its_brush_pictures_and_the_docked_panels_keep_their_own_textures() {
+    let mut harness = harness();
+    let center = view_center(&harness);
+    click(&mut harness, PointerButton::Secondary, center);
+
+    assert!(is_open(&harness));
+
+    let previews = |harness: &Harness<'_, TextureCraftApp>| {
+        let mut ids: Vec<_> =
+            harness.ctx.tex_manager().read().allocated().filter(|(_, texture)| texture.name == "brush_stroke_preview").map(|(id, _)| *id).collect();
+        ids.sort_unstable_by_key(|id| format!("{id:?}"));
+        ids
+    };
+    let before = previews(&harness);
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert_eq!(before.len(), 2, "one stroke preview for the docked panel and one for the popup");
+    assert_eq!(previews(&harness), before, "neither is drawn again while the brush stays the same");
+}
+
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 /// Whether the jump tab `name` inside `area` is the lit one
 fn tab_lit(harness: &Harness<'_, TextureCraftApp>, area: egui::Rect, name: &str) -> bool {
     let tab = harness.get_all_by_role_and_label(Role::Tab, name).find(|tab| area.contains_rect(tab.rect()));

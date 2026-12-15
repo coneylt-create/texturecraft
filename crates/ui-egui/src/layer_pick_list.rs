@@ -1,4 +1,4 @@
-//! The layers under the pointer while R is held over the 3D view: a label names the top one live, and a click lists every layer there to pick from
+//! The layers under the pointer while the assigned selection key is held over the 3D view: a label names the top one live, and a click lists every layer there to pick from
 
 use craft::behavior::{Selection, SelectionChange, keyed};
 use craft::layers::ui::thumbs::{LayerThumb, ThumbContents};
@@ -16,7 +16,7 @@ use crate::TextureCraftApp;
 use crate::i18n::{tr, trf};
 use crate::state::Mode;
 
-/// The list of layers laying something down where R + click landed
+/// The list of layers laying something down where the selection click landed
 #[derive(Debug, PartialEq)]
 pub struct LayerPickList {
     /// Where the click landed on screen, and in viewport pixels for `layer.pickAt`
@@ -32,8 +32,16 @@ pub struct LayerPickList {
     open: bool,
 }
 
+<<<<<<< HEAD
 /// R + click at `at` (`point` in viewport pixels): one layer there is selected straight away, several open the list
 pub(crate) fn click(app: &mut TextureCraftApp, at: Pos2, point: Vec2) {
+=======
+/// The cached label for the texel under the pointer: (texture set, texel, document revision, view) and its text
+type HoverLabel = ((usize, (u32, u32), u64, ViewMode), String);
+
+/// Pick at `at` (`point` in viewport pixels) in the view `bounds`: one layer there is selected straight away, several open the list
+pub(crate) fn click(app: &mut TextureCraftApp, at: Pos2, point: Vec2, bounds: Rect) {
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     let viewport = app.session.viewport;
     match app.session.layers_under(point, viewport) {
         Ok((_, rows)) if rows.len() > 1 => {

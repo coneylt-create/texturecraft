@@ -37,9 +37,20 @@ fn closing_with_changes_asks_and_dont_save_closes() {
     assert!(sent(&h, &ViewportCommand::CancelClose), "the close waits for an answer");
     h.run_steps(2);
     assert_eq!(h.state().ui.windows.unsaved, Some(Unsaved::Quit), "the dialog is open");
+<<<<<<< HEAD
     h.get_by_role_and_label(Role::Button, "Don't Save").click();
+=======
+
+    h.get_by_label("Don't save").click();
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     h.step();
     assert!(sent(&h, &ViewportCommand::Close), "Don't save closes the app");
+    assert!(h.state().ui.windows.unsaved.is_none());
+
+    // Native eframe returns a programmatic Close as a viewport event on the next frame
+    request_close(&mut h);
+
+    assert_eq!(sent(&h, &ViewportCommand::CancelClose), cfg!(target_os = "macos"), "the dismissed dialog cannot hold the accepted close");
     assert!(h.state().ui.windows.unsaved.is_none());
 }
 

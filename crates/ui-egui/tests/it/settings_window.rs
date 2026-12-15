@@ -6,6 +6,12 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use texturecraft_engine::Session;
 use texturecraft_ui_egui::settings_window::{DEFAULT_LIBRARY_NOTE, GPU_RAYTRACING_UNAVAILABLE, PROJECT_OPEN_NOTE, gpu_raytracing_check};
 use texturecraft_ui_egui::state::{LibraryLocation, Prefs, UiState};
+<<<<<<< HEAD
+=======
+use texturecraft_ui_egui::ui_state_store::UiStateStore;
+use texturecraft_ui_egui::unavailable::NOT_AVAILABLE;
+use texturecraft_ui_egui::zoom_axis::ZoomAxis;
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 use texturecraft_ui_egui::{TextureCraftApp, menus};
 
 use crate::memory_storage::MemoryStorage;
@@ -54,8 +60,73 @@ fn type_into(h: &mut Harness<'_, TextureCraftApp>, label: &str, text: &str) {
     h.run_steps(2);
 }
 
+<<<<<<< HEAD
 fn press(h: &mut Harness<'_, TextureCraftApp>, modifiers: Modifiers, key: Key) {
     h.event(Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers });
+=======
+#[test]
+fn the_zoom_axis_is_committed_by_ok_and_restored_from_ui_storage() {
+    let mut harness = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    let mut storage = MemoryStorage::default();
+    open_settings(&mut harness);
+
+    let zoom_axis = harness.get_by_role_and_label(Role::ComboBox, "Zoom axis");
+    assert_eq!(zoom_axis.value().as_deref(), Some("Vertical"));
+    zoom_axis.scroll_to_me();
+    harness.run_steps(3);
+    harness.get_by_role_and_label(Role::ComboBox, "Zoom axis").focus();
+    harness.run_steps(2);
+    press_key(&mut harness, Key::Enter);
+    click(&mut harness, "Horizontal");
+
+    assert_eq!(harness.get_by_role_and_label(Role::ComboBox, "Zoom axis").value().as_deref(), Some("Horizontal"));
+    assert_eq!(harness.state().ui.prefs.zoom_axis, ZoomAxis::Vertical);
+
+    click(&mut harness, "OK");
+    UiStateStore::new(None).save(&harness.state().ui, &mut storage);
+    let reloaded = UiStateStore::new(None).load(Some(&storage)).expect("stored UI state");
+
+    assert_eq!(reloaded.prefs.zoom_axis, ZoomAxis::Horizontal);
+}
+
+#[test]
+fn the_left_column_switches_between_the_three_pages() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+
+    let tab_center = |label| h.get_by_role_and_label(Role::Tab, label).rect().center();
+    let [general, shortcuts, libraries] = ["General", "Shortcuts", "Libraries"].map(tab_center);
+    assert_eq!(general.x, shortcuts.x);
+    assert_eq!(shortcuts.x, libraries.x);
+    assert!(general.y < shortcuts.y && shortcuts.y < libraries.y);
+
+    assert_eq!(page(&h), Some(SettingsPage::General));
+    assert!(toggled(&h, "General"), "the chosen page is highlighted");
+    assert!(!toggled(&h, "Shortcuts"));
+    assert!(h.query_by_label("INTERFACE OPTIONS").is_some());
+
+    click(&mut h, "Shortcuts");
+    assert_eq!(page(&h), Some(SettingsPage::Shortcuts));
+    assert!(h.query_by_label("ACTIONS").is_some());
+    assert!(h.query_by_label("INTERFACE OPTIONS").is_none());
+
+    click(&mut h, "Libraries");
+    assert_eq!(page(&h), Some(SettingsPage::Libraries));
+    assert!(h.query_by_label("LIBRARY LOCATIONS").is_some());
+    assert!(h.query_by_label(PROJECT_OPEN_NOTE).is_some());
+
+    click(&mut h, "General");
+    assert_eq!(page(&h), Some(SettingsPage::General));
+}
+
+#[test]
+fn the_general_page_starts_at_the_reference_defaults() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+
+    // Keep the app in English while the draft displays first-run defaults
+    h.state_mut().ui.windows.settings_draft.as_mut().unwrap().prefs = Prefs::default();
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     h.run_steps(3);
 }
 
@@ -268,6 +339,24 @@ fn a_shortcut_edited_on_the_shortcuts_page_applies_on_ok() {
 }
 
 #[test]
+fn a_covered_shortcut_recorder_leaves_escape_to_the_top_dialog() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+    click(&mut h, "Shortcuts");
+    let save = texturecraft_ui_egui::keymap::bindings().iter().find(|binding| binding.id == "file.save").unwrap();
+    click(&mut h, &format!("Edit the shortcut of {}", save.label));
+    assert!(h.query_by_label("Press a key...").is_some());
+
+    h.state_mut().ui.windows.confirm_reset_ui = true;
+    h.run_steps(3);
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+
+    assert!(!h.state().ui.windows.confirm_reset_ui, "Escape answers the top question");
+    assert!(h.query_by_label("Press a key...").is_some(), "the covered recorder keeps waiting");
+}
+
+#[test]
 fn a_library_location_is_added_removed_and_kept() {
     let mut h = harness(Session::closed().unwrap());
     let folder = std::env::temp_dir().join(format!("tc-settings-library-{}", std::process::id()));
@@ -328,6 +417,145 @@ fn changing_the_layout_through_control_keeps_pending_edits() {
 }
 
 #[test]
+<<<<<<< HEAD
+=======
+fn closing_the_window_from_elsewhere_stops_waiting_for_a_key() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+    click(&mut h, "Shortcuts");
+    let save = texturecraft_ui_egui::keymap::bindings().iter().find(|b| b.id == "file.save").unwrap();
+    click(&mut h, &format!("Edit the shortcut of {}", save.label));
+    assert!(texturecraft_ui_egui::keymap::capturing(&h.ctx), "the row waits for a key");
+
+    // Reset UI, a layout or the control channel can close the window
+    h.state_mut().ui.windows.settings = false;
+    h.state_mut().ui.windows.settings_draft = None;
+    h.run_steps(3);
+
+    assert!(!texturecraft_ui_egui::keymap::capturing(&h.ctx), "shortcuts work again");
+    assert!(h.state().ui.windows.settings_draft.is_none());
+}
+
+fn draft_keymap(h: &Harness<'_, TextureCraftApp>) -> texturecraft_ui_egui::keymap::Keymap {
+    h.state().ui.windows.settings_draft.as_ref().unwrap().keymap.clone()
+}
+
+fn press_key(h: &mut Harness<'_, TextureCraftApp>, key: Key) {
+    h.event(Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+}
+
+#[test]
+fn the_shortcuts_page_has_editable_sections_a_reference_and_reset_all_to_default() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+    click(&mut h, "Shortcuts");
+    for text in ["ACTIONS", "MOUSE SHORTCUTS", "MODIFIERS SHORTCUTS", "REFERENCE"] {
+        assert!(h.query_by_label(text).is_some(), "{text} is a section");
+    }
+
+    let left = h.get_by_role_and_label(Role::Label, "Hide UI").rect().left();
+    for action in ["Camera rotate", "Rotate environment"] {
+        assert_eq!(h.get_by_role_and_label(Role::Label, action).rect().left(), left);
+        assert!(!h.get_by_label(&format!("Edit the shortcut of {action}")).accesskit_node().is_disabled());
+    }
+    for action in ["Use tool", "Context menu", "Snap stencil rotation", "Move the stencil"] {
+        assert!(!h.get_by_label(&format!("Edit the shortcut of {action}")).accesskit_node().is_disabled());
+    }
+    assert!(h.query_by_role_and_label(Role::Label, "Camera zoom (wheel)").is_some());
+    assert!(h.query_by_label("Edit the shortcut of Camera zoom (wheel)").is_none(), "wheel controls have no edit affordance");
+
+    assert!(h.query_by_label("Remove shortcut 1 for Switch to baking mode").is_none());
+    click(&mut h, "Remove shortcut 2 for Switch to baking mode");
+    assert_eq!(draft_keymap(&h)["ui.mode.bake"], "F8");
+    assert!(h.query_by_label("Remove shortcut 2 for Switch to baking mode").is_none());
+    click(&mut h, "Reset shortcut for Switch to baking mode");
+    assert!(h.query_by_label("Remove shortcut 2 for Switch to baking mode").is_some());
+
+    click(&mut h, "Edit the shortcut of Transform stencil");
+    press_key(&mut h, Key::K);
+    assert_eq!(draft_keymap(&h).get("ui.hold.stencil").map(String::as_str), Some("K"));
+    assert!(!h.state().ui.keymap.contains_key("ui.hold.stencil"));
+
+    h.state_mut().ui.keymap.insert("ui.about".into(), "F9".into());
+    let save = texturecraft_ui_egui::keymap::bindings().iter().find(|b| b.id == "file.save").unwrap();
+    click(&mut h, &format!("Edit the shortcut of {}", save.label));
+    press_key(&mut h, Key::F7);
+    assert_eq!(draft_keymap(&h).get("file.save").map(String::as_str), Some("F7"));
+
+    click(&mut h, "Reset all to default");
+    assert!(draft_keymap(&h).is_empty(), "every shortcut is back to its default");
+    assert_eq!(h.state().ui.keymap.get("ui.about").map(String::as_str), Some("F9"), "the app's shortcuts wait for OK");
+    click(&mut h, "OK");
+    assert!(!h.state().ui.keymap.contains_key("file.save"), "OK keeps the default");
+    assert_eq!(h.state().ui.keymap.get("ui.about").map(String::as_str), Some("F9"), "a shortcut changed elsewhere stays");
+}
+
+#[test]
+fn delete_clears_the_binding_that_waits_for_a_key() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+    click(&mut h, "Shortcuts");
+    let save = texturecraft_ui_egui::keymap::bindings().iter().find(|b| b.id == "file.save").unwrap();
+    click(&mut h, &format!("Edit the shortcut of {}", save.label));
+    press_key(&mut h, Key::Delete);
+    assert_eq!(draft_keymap(&h).get("file.save").map(String::as_str), Some(""), "the shortcut is cleared");
+    click(&mut h, "OK");
+    assert_eq!(texturecraft_ui_egui::keymap::shortcut_of(&h.state().ui.keymap, "file.save"), None);
+}
+
+#[test]
+fn a_shared_shortcut_warns_by_name_and_keeps_ok_disabled_until_it_is_gone() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    h.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    open_settings(&mut h);
+    click(&mut h, "Shortcuts");
+    assert!(h.query_by_label(SHORTCUT_ERRORS).is_none() && !h.get_by_label("OK").accesskit_node().is_disabled());
+
+    // "Ctrl+Z" is Undo's
+    let save = texturecraft_ui_egui::keymap::bindings().iter().find(|b| b.id == "file.save").unwrap();
+    click(&mut h, &format!("Edit the shortcut of {}", save.label));
+    h.event(Event::Key { key: Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+    h.run_steps(4);
+    assert!(h.query_by_label_contains(SHORTCUT_ERRORS).is_some(), "the footer names the errors");
+    assert!(h.get_by_label("OK").accesskit_node().is_disabled(), "OK waits for the conflict to go");
+    h.get_by_label("OK").click();
+    h.run_steps(3);
+    assert!(h.state().ui.windows.settings, "a disabled OK keeps the window open");
+
+    let warnings = h.query_all_by_label(egui_phosphor::regular::WARNING).count();
+    assert!(warnings >= 2, "both rows carry a warning: {warnings}");
+
+    // Hovering a warning shows the other action's name next to its own row
+    let names = |h: &Harness<'_, TextureCraftApp>| h.query_all_by_label("Undo").count() + h.query_all_by_label(save.label).count();
+    let before = names(&h);
+    h.query_all_by_label(egui_phosphor::regular::WARNING).next().unwrap().hover();
+    h.run_steps(6);
+    assert_eq!(names(&h), before + 1, "the tooltip names the other action");
+
+    // Clearing the new binding ends the conflict
+    click(&mut h, &format!("Edit the shortcut of {}", save.label));
+    press_key(&mut h, Key::Delete);
+    assert!(h.query_by_label_contains(SHORTCUT_ERRORS).is_none());
+    assert!(!h.get_by_label("OK").accesskit_node().is_disabled());
+}
+
+#[test]
+fn the_window_reopens_on_the_page_that_was_open() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+    click(&mut h, "Libraries");
+    click(&mut h, "Cancel");
+    open_settings(&mut h);
+    assert_eq!(page(&h), Some(SettingsPage::Libraries));
+    click(&mut h, "Shortcuts");
+    click(&mut h, "OK");
+    open_settings(&mut h);
+    assert_eq!(page(&h), Some(SettingsPage::Shortcuts));
+}
+
+#[test]
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 fn the_libraries_page_hides_the_add_row_with_a_project_open_and_explains_the_default_library() {
     let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
     h.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
@@ -397,6 +625,7 @@ fn recent_project_limit_applies_on_ok_and_persists() {
 }
 
 #[test]
+<<<<<<< HEAD
 fn settings_general_has_a_working_background_color_with_two_eyedroppers() {
     let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
     open_settings(&mut h);
@@ -424,4 +653,102 @@ fn settings_general_has_a_working_background_color_with_two_eyedroppers() {
 
     assert_eq!(h.state().ui.prefs.background[0], top);
     assert_eq!(h.state().ui.prefs.background[1], bottom, "the bottom color is its own");
+=======
+fn shortcuts_are_suspended_throughout_settings() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+    let initial = h.state().ui.layout;
+    press_key(&mut h, Key::F2);
+    assert_eq!(h.state().ui.layout, initial);
+    click(&mut h, "Shortcuts");
+    press_key(&mut h, Key::F3);
+    press_key(&mut h, Key::Tab);
+    assert_eq!(h.state().ui.layout, initial);
+    assert!(!h.state().ui.hide_ui);
+    click(&mut h, "Edit the shortcut of Save project");
+    press_key(&mut h, Key::F3);
+    assert_eq!(h.state().ui.layout, initial);
+    assert_eq!(draft_keymap(&h).get("file.save").map(String::as_str), Some("F3"));
+    click(&mut h, "Cancel");
+}
+
+#[test]
+fn clicking_ok_while_recording_keeps_save_and_the_paint_gesture() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    let original = h.state().ui.keymap.clone();
+    open_settings(&mut h);
+    click(&mut h, "Shortcuts");
+    click(&mut h, "Edit the shortcut of Save project");
+
+    let pos = h.get_by_label("OK").rect().center();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run_steps(2);
+    }
+
+    assert!(!h.state().ui.windows.settings, "OK should work on the first click");
+    assert_eq!(h.state().ui.keymap, original);
+}
+
+#[test]
+fn mac_shortcuts_render_in_settings() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    h.ctx.set_os(egui::os::OperatingSystem::Mac);
+    open_settings(&mut h);
+    click(&mut h, "Shortcuts");
+
+    assert!(h.query_by_label("⌘S").is_some() || h.query_by_label("Cmd+S").is_some());
+}
+
+#[test]
+fn keyboard_and_mouse_alternatives_can_be_edited_separately() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+    click(&mut h, "Shortcuts");
+    click(&mut h, "Add shortcut for Save project");
+    let pos = h.get_by_label("OK").rect().center();
+    let button = |h: &mut Harness<'_, TextureCraftApp>, modifiers| {
+        for pressed in [true, false] {
+            h.event(Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers });
+            h.run_steps(2);
+        }
+    };
+    button(&mut h, Modifiers::SHIFT);
+    assert!(h.state().ui.windows.settings, "recording over OK must not click through");
+    let draft = draft_keymap(&h);
+    assert_eq!(draft["file.save"].lines().collect::<Vec<_>>(), ["Ctrl+S", "Shift+LMB"]);
+    assert!(draft["mouse.line"].is_empty(), "the new action owns this shortcut");
+    click(&mut h, "Reset shortcut for Paint a straight line");
+    assert_eq!(draft_keymap(&h)["file.save"], "Ctrl+S");
+    assert!(!draft_keymap(&h).contains_key("mouse.line"));
+    click(&mut h, "Add shortcut for Save project");
+    button(&mut h, Modifiers::SHIFT);
+    click(&mut h, "Edit shortcut 2 for Save project");
+    press_key(&mut h, Key::Delete);
+    assert_eq!(draft_keymap(&h)["file.save"], "Ctrl+S");
+    click(&mut h, "OK");
+    assert_eq!(h.state().ui.keymap["file.save"], "Ctrl+S");
+}
+
+#[test]
+fn the_mouse_recorder_waits_for_a_button_and_rejects_a_fourth_input() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+    click(&mut h, "Shortcuts");
+    click(&mut h, "Edit the shortcut of Snap stencil rotation");
+    press_key(&mut h, Key::ShiftLeft);
+    press_key(&mut h, Key::K);
+    let pos = h.get_by_label("OK").rect().center();
+    for modifiers in [Modifiers::ALT | Modifiers::SHIFT, Modifiers::SHIFT] {
+        for pressed in [true, false] {
+            h.event(Event::PointerButton { pos, button: egui::PointerButton::Middle, pressed, modifiers });
+            h.run_steps(2);
+        }
+        if modifiers.alt {
+            assert!(h.query_by_label("Up to 3 inputs").is_some());
+            assert!(draft_keymap(&h).is_empty());
+        }
+    }
+    assert_eq!(draft_keymap(&h)["mouse.stencil.snap"], "Shift+K+MMB");
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 }

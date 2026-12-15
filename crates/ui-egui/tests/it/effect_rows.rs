@@ -104,6 +104,74 @@ fn an_effect_rows_menu_moves_it_within_its_stack() {
     assert!(!harness.get_by_label("Move up").accesskit_node().is_disabled());
 }
 
+<<<<<<< HEAD
+=======
+/// Alt+Up and Alt+Down move the selected effect one place in its stack; at its end it stays
+#[test]
+fn alt_up_and_down_move_the_selected_effect() {
+    let mut session = texturecraft_engine::sample_session(256, 64).unwrap();
+    let layer = LayerId(id(execute(&mut session, "layer.add.fill", &Value::Null).unwrap(), "layer"));
+    let mut add =
+        |name: &str| id(execute(&mut session, "effect.add.filter", &json!({"target": "content", "filter": "invert", "name": name})).unwrap(), "effect");
+    let (a, b, c) = (add("Effect A"), add("Effect B"), add("Effect C"));
+    execute(&mut session, "layer.select", &json!({"layer": layer.0})).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1600.0, 1400.0))
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|creation_context| TextureCraftApp::new(creation_context, session));
+    harness.run_steps(4);
+    click_selected_content_thumbnail(&mut harness);
+    let order =
+        |harness: &Harness<'_, TextureCraftApp>| harness.state().session.doc.project.layers[&layer].content_effects.iter().map(|e| e.id.0).collect::<Vec<_>>();
+    let press = |harness: &mut Harness<'_, TextureCraftApp>, key: egui::Key| {
+        harness.key_press_modifiers(egui::Modifiers::ALT, key);
+        harness.run_steps(3);
+    };
+    harness.get_by_label("Effect A").click();
+    harness.run_steps(3);
+
+    harness.state_mut().ui.keymap.insert("effect.moveUp".into(), "Alt+Up".into());
+    harness.state_mut().ui.keymap.insert("effect.moveDown".into(), "Alt+Down".into());
+    harness.run_steps(2);
+    press(&mut harness, egui::Key::ArrowUp);
+    assert_eq!(order(&harness), [b, a, c]);
+    press(&mut harness, egui::Key::ArrowUp);
+    assert_eq!(order(&harness), [b, c, a]);
+    press(&mut harness, egui::Key::ArrowUp);
+    assert_eq!(order(&harness), [b, c, a], "the top effect stays");
+    press(&mut harness, egui::Key::ArrowDown);
+    assert_eq!(order(&harness), [b, a, c]);
+}
+
+/// The cross at an effect row's right end removes that effect alone, in one undo step
+#[test]
+fn an_effect_rows_cross_removes_it() {
+    let mut session = texturecraft_engine::sample_session(256, 64).unwrap();
+    let layer = LayerId(id(execute(&mut session, "layer.add.fill", &Value::Null).unwrap(), "layer"));
+    let mut add =
+        |name: &str| id(execute(&mut session, "effect.add.filter", &json!({"target": "content", "filter": "invert", "name": name})).unwrap(), "effect");
+    let a = add("Effect A");
+    add("Effect B");
+    execute(&mut session, "layer.select", &json!({"layer": layer.0})).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1600.0, 1400.0))
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|creation_context| TextureCraftApp::new(creation_context, session));
+    harness.run_steps(4);
+    click_selected_content_thumbnail(&mut harness);
+    let undo_steps = harness.state().session.history_labels().len();
+
+    let at = harness.get_by_label("Remove effect Effect B").rect().center();
+    harness.drag_at(at);
+    harness.drop_at(at);
+    harness.run_steps(3);
+
+    let remaining = harness.state().session.doc.project.layers[&layer].content_effects.iter().map(|e| e.id.0).collect::<Vec<_>>();
+    assert_eq!(remaining, [a]);
+    assert_eq!(harness.state().session.history_labels().len(), undo_steps + 1);
+}
+
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 /// An effect row's blend mode menu and opacity field sit at its right and set the displayed channel's blending, as on layer rows
 #[test]
 fn an_effect_row_sets_its_blend_mode_and_opacity() {

@@ -24,8 +24,16 @@ use crate::TextureCraftApp;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::file_dialogs::Bound;
 use crate::i18n::{LANGUAGES, SYSTEM_LANGUAGE, n_, tr, trf};
+<<<<<<< HEAD
 use crate::project_form::NOT_AVAILABLE;
 use crate::state::{CAMERA_SPEED_RANGE, Prefs};
+=======
+use crate::state::{CAMERA_SPEED_RANGE, LibraryLocation, Prefs};
+use crate::theme::{Tokens, caption};
+use crate::unavailable::NOT_AVAILABLE;
+use crate::widgets::icon_button;
+use crate::zoom_axis::ZoomAxis;
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
 mod libraries_page;
 mod settings_draft;
@@ -54,8 +62,24 @@ const DATA_FOLDER_PICK: &str = "settings.dataFolder";
 #[cfg(not(target_arch = "wasm32"))]
 const LIBRARY_PICK: &str = "settings.libraryPath";
 
+<<<<<<< HEAD
 /// The GPU memory budget in MB that unticking Auto starts from.
 const CHOSEN_GPU_MEMORY_START_MB: u32 = 4096;
+=======
+/// The width of the left column of a row and of a page's controls.
+const LABEL_WIDTH: f32 = 176.0;
+const CONTROL_WIDTH: f32 = 340.0;
+const PAGE_WIDTH: f32 = 560.0;
+const MAX_PAGE_HEIGHT_POINTS: f32 = 520.0;
+// Reserve room for the title bar, window margins, separator and footer buttons
+const WINDOW_CHROME_HEIGHT_POINTS: f32 = 112.0;
+// Leave room for the column gap, layout spacing and scroll bar
+const CONTENT_WIDTH_ALLOWANCE_POINTS: f32 = 32.0;
+pub(crate) const SETTINGS_WINDOW_ID: &str = "settings";
+/// The page buttons of the left column.
+const PAGE_BUTTON: egui::Vec2 = vec2(84.0, 80.0);
+const PAGE_ICON_SIZE: f32 = 44.0;
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
 /// The Background color row's two sides, top then bottom: the well's name, which also names its eyedropper.
 const BACKGROUND_SIDES: [&str; 2] = [n_("Top background"), n_("Bottom background")];
@@ -127,9 +151,109 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         }
     }
 
+<<<<<<< HEAD
     let mut state = std::mem::take(&mut app.ui.windows.settings_state);
     if SettingsPage::from_id(&state.selected) == Some(SettingsPage::Agents) && !agents_page_shown(app) {
         state.selected = SettingsPage::General.id().to_owned();
+=======
+    // The shortcut checker follows the working copy, so the page icon and the footer know of a shared shortcut
+    crate::keymap::follow(&mut app.settings_bindings, &draft.keymap, ctx);
+    let shortcut_conflict = crate::keymap::has_conflict(&app.settings_bindings);
+
+    // OK and Cancel answer it, so the rest of the interface waits as for a dialog
+    let window = crate::windows::window(ctx, SETTINGS_WINDOW_ID, tr("Settings"), &mut open);
+    crate::held_dialog::HeldDialog::new(window, true)
+        .configure(|window| window.default_size(vec2(content_width + frame_width, page_height + WINDOW_CHROME_HEIGHT_POINTS)))
+        .show(ctx, |ui| {
+            // Measure the footer through layout, then let the pages use only what remains
+            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                ui.horizontal(|ui| {
+                    if shortcut_conflict {
+                        let danger = Tokens::get(ui.ctx()).danger;
+                        ui.label(RichText::new(format!("{} {}", ic::WARNING, tr(SHORTCUT_ERRORS))).color(danger));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        cancel = ui.add(egui::Button::new(tr("Cancel")).min_size(vec2(100.0, 0.0))).clicked();
+                        ok = ui.add_enabled(!shortcut_conflict, egui::Button::new(tr("OK")).min_size(vec2(100.0, 0.0))).clicked();
+                    });
+                });
+                ui.separator();
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    let page_height = ui.available_height().max(0.0);
+                    ui.horizontal_top(|ui| {
+                        egui::ScrollArea::vertical().id_salt("settings_navigation").min_scrolled_height(0.0).max_height(page_height).show(ui, |ui| {
+                            ui.vertical(|ui| {
+                                ui.set_width(PAGE_BUTTON.x);
+                                for page in SettingsPage::ALL.into_iter().chain(agents_page.then_some(SettingsPage::Agents)) {
+                                    let warn = page == SettingsPage::Shortcuts && shortcut_conflict;
+                                    if page_button(ui, page, draft.page == page, warn).clicked() {
+                                        draft.page = page;
+                                    }
+                                    ui.add_space(6.0);
+                                }
+                            });
+                        });
+                        ui.add_space(8.0);
+                        egui::ScrollArea::both()
+                            .id_salt(("settings_page", draft.page as u8))
+                            .content_margin(crate::windows::dialog_scroll_margin(ui))
+                            .auto_shrink([false, false])
+                            .min_scrolled_width(0.0)
+                            .min_scrolled_height(0.0)
+                            .max_height(page_height)
+                            .show(ui, |ui| {
+                                ui.vertical(|ui| {
+                                    ui.set_min_width(PAGE_WIDTH);
+                                    match draft.page {
+                                        SettingsPage::General => {
+                                            general(
+                                                ui,
+                                                &mut draft.prefs,
+                                                &drawable,
+                                                #[cfg(not(target_arch = "wasm32"))]
+                                                resources,
+                                                #[cfg(not(target_arch = "wasm32"))]
+                                                &mut pick,
+                                            );
+                                        }
+                                        SettingsPage::Shortcuts => {
+                                            crate::keymap::actions_page(ui, &mut draft.keymap, &app.bindings, &mut app.settings_bindings);
+                                        }
+                                        SettingsPage::Agents =>
+                                        {
+                                            #[cfg(not(target_arch = "wasm32"))]
+                                            if let Some(agents) = &app.agents {
+                                                let status = agents.status().clone();
+                                                let mcp_flag = agents.mcp_flag();
+                                                craft_automation::ui::agents::AgentsPage::new(AGENTS, &mut draft.agents, &status).mcp_flag(mcp_flag).show(ui);
+                                                if !mcp_flag {
+                                                    own_consent(ui, &mut draft.agents, &status);
+                                                }
+                                            }
+                                        }
+                                        SettingsPage::Libraries => {
+                                            libraries(
+                                                ui,
+                                                &mut draft,
+                                                project_open,
+                                                #[cfg(not(target_arch = "wasm32"))]
+                                                &mut pick,
+                                            );
+                                        }
+                                    }
+                                });
+                            });
+                    });
+                });
+            });
+        });
+
+    // The Shortcuts page can introduce a conflict after the footer was drawn
+    let ok = ok && !crate::keymap::has_conflict(&app.settings_bindings);
+    app.ui.windows.settings_page = draft.page;
+    if draft.page != SettingsPage::Shortcuts || ok || cancel || !open {
+        crate::keymap::stop_settings_capture(ctx);
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     }
 
     let shown = GeneralShown::of(app, &draft.prefs, ui.ctx());
@@ -316,6 +440,87 @@ fn ask_folder(app: &mut TextureCraftApp) {
         if let (Some(dir), Some(draft)) = (paths.first(), app.ui.windows.settings_draft.as_mut()) {
             draft.prefs.data_folder = dir.display().to_string();
         }
+<<<<<<< HEAD
+=======
+        SettingsFolder::LibraryPath => {
+            let start = Some(std::path::PathBuf::from(draft.library_path.trim())).filter(|path| path.is_dir()).unwrap_or_else(crate::data_dir);
+            app.ask_file(FileDialog::folder().directory(start), bound, |app, paths| {
+                if let (Some(dir), Some(draft)) = (paths.first(), app.ui.windows.settings_draft.as_mut()) {
+                    draft.library_path = dir.display().to_string();
+                }
+            });
+        }
+    }
+}
+
+/// A page of the left column: a big icon over its caption, the caption highlighted when chosen.
+fn page_button(ui: &mut Ui, page: SettingsPage, selected: bool, warn: bool) -> Response {
+    let tk = Tokens::get(ui.ctx());
+    let label = tr(page.label());
+    let (rect, response) = ui.allocate_exact_size(PAGE_BUTTON, egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, label));
+    let icon_color = if selected {
+        tk.accent
+    } else if response.hovered() {
+        tk.text_strong
+    } else {
+        tk.text
+    };
+    let painter = ui.painter();
+    painter.text(rect.center_top() + vec2(0.0, 4.0), egui::Align2::CENTER_TOP, page.icon(), egui::FontId::proportional(PAGE_ICON_SIZE), icon_color);
+    let text_color = if selected { tk.accent } else { tk.text };
+    let text = painter.text(rect.center_bottom() - vec2(0.0, 6.0), egui::Align2::CENTER_BOTTOM, label, egui::FontId::proportional(12.5), text_color);
+    if warn {
+        // The warning overlay on the icon
+        painter.text(rect.center_top() + vec2(PAGE_ICON_SIZE * 0.5, 4.0), egui::Align2::CENTER_TOP, ic::WARNING, egui::FontId::proportional(18.0), tk.danger);
+    }
+    if selected {
+        painter.rect_stroke(text.expand2(vec2(3.0, 1.0)), 2.0, egui::Stroke::new(1.0, tk.accent), egui::StrokeKind::Outside);
+    }
+    response
+}
+
+/// `response` of a disabled control says the function is not available yet.
+fn not_available(response: Response) -> Response {
+    response.on_disabled_hover_text(tr(NOT_AVAILABLE))
+}
+
+/// The GPU memory budget a user starts from when turning Auto off
+const CHOSEN_GPU_MEMORY_START_MB: u32 = 4096;
+
+/// A row of a section: `label` on the left, `control` beside it.
+fn row<R>(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui, egui::Id) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.add_space(12.0);
+        let label = ui
+            .vertical(|ui| {
+                ui.set_width(LABEL_WIDTH);
+                ui.add(egui::Label::new(label).wrap())
+            })
+            .inner;
+        control(ui, label.id)
+    })
+    .inner
+}
+
+/// A section caption with the space above it.
+pub(crate) fn section(ui: &mut Ui, title: &str) {
+    ui.add_space(10.0);
+    ui.label(caption(tr(title)));
+    ui.add_space(2.0);
+}
+
+/// A check box in the right column of a row labelled `label`.
+fn check(ui: &mut Ui, label: egui::Id, checked: &mut bool) {
+    ui.add(egui::Checkbox::without_text(checked)).labelled_by(label);
+}
+
+/// A check box with its text.
+fn text_check(ui: &mut Ui, text: &str, checked: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.add_space(12.0);
+        ui.checkbox(checked, tr(text));
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     });
 }
 
@@ -369,11 +574,53 @@ fn cores_in_total(cores: u32) -> String {
     trf("{count} cores in total", &[("count", &cores)])
 }
 
+<<<<<<< HEAD
 /// A budget in MiB as a whole-number field gives it: empty is Auto (`None`), a typed size is held to
 /// `1..=u32::MAX`.
 fn budget_mib(value: Option<f64>) -> Option<u32> {
     value.filter(|value| value.is_finite()).map(|value| value.round().clamp(1.0, f64::from(u32::MAX)) as u32)
 }
+=======
+/// The General page.
+fn general(
+    ui: &mut Ui,
+    prefs: &mut Prefs,
+    drawable: &[bool],
+    #[cfg(not(target_arch = "wasm32"))] (available_cores, available_ram_bytes): (u32, u64),
+    #[cfg(not(target_arch = "wasm32"))] pick: &mut Option<SettingsFolder>,
+) {
+    let tokens = Tokens::get(ui.ctx());
+    section(ui, n_("INTERFACE OPTIONS"));
+    row(ui, tr("Language"), |ui, label| {
+        let selected = if prefs.language == SYSTEM_LANGUAGE {
+            tr("Default (System Language)")
+        } else {
+            LANGUAGES.iter().find(|language| language.code == prefs.language).map_or(tr("Default (System Language)"), |language| language.name)
+        };
+
+        egui::ComboBox::from_id_salt("settings_language")
+            .width(CONTROL_WIDTH)
+            .height(320.0)
+            .selected_text(selected)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut prefs.language, SYSTEM_LANGUAGE.to_owned(), tr("Default (System Language)"));
+                for (language, &can_display) in LANGUAGES.iter().zip(drawable).filter(|(language, _)| crate::i18n::available(language.code)) {
+                    let item = egui::Button::selectable(language.code == prefs.language, if can_display { language.name } else { language.english });
+                    if ui.add_enabled(can_display, item).on_disabled_hover_text(tr("No font on this system can show this language")).clicked() {
+                        prefs.language = language.code.to_owned();
+                    }
+                }
+            })
+            .response
+            .labelled_by(label);
+    });
+    row(ui, tr("Show keyboard helper"), |ui, label| check(ui, label, &mut prefs.show_keyboard_helper));
+    row(ui, tr("Show world axes"), |ui, label| check(ui, label, &mut prefs.show_world_axes));
+    row(ui, tr("Background color"), |ui, _| {
+        for (index, side, name) in [(0, "top", "Top background"), (1, "bottom", "Bottom background")] {
+            let id = format!("settings_background_{side}");
+            crate::widgets::color_swatch(ui, &id, &mut prefs.background[index], 38.0);
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
 /// "−" on the local cache budget: half the cap, and Auto once it goes below 1 MB. A saved 0 is Auto too.
 fn smaller_cache_budget(budget: Option<u32>) -> Option<u32> {
@@ -386,6 +633,7 @@ fn larger_cache_budget(budget: Option<u32>, held_mib: u32) -> Option<u32> {
     Some(budget.filter(|&mib| mib > 0).map_or(held_mib, |mib| mib.saturating_mul(2)))
 }
 
+<<<<<<< HEAD
 /// A camera speed as the window keeps it: tenths, so the value shown is the value used, inside the speed range.
 fn camera_speed(value: f64) -> f32 {
     ((value as f32 * 10.0).round() / 10.0).clamp(*CAMERA_SPEED_RANGE.start(), *CAMERA_SPEED_RANGE.end())
@@ -395,6 +643,78 @@ fn camera_speed(value: f64) -> f32 {
 fn count<T: TryFrom<i64>>(value: i64, max: T) -> T {
     T::try_from(value.max(0)).unwrap_or(max)
 }
+=======
+    row(ui, tr("GPU memory budget"), |ui, label| {
+        let mut automatic = prefs.gpu_memory_budget_mb == 0;
+        let toggle = ui.checkbox(&mut automatic, tr("Auto"));
+        toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, toggle.enabled(), automatic, tr("Auto GPU memory budget")));
+        toggle.on_hover_text(tr(
+            "This session uses the graphics driver's allocation limits. Auto frees cached layer inputs and retries when a GPU allocation fails. When the layer cache exceeds the selected budget, TextureCraft frees inputs from other texture sets, least recently used first. The active texture set keeps its inputs even if they exceed the budget. Compatible desktop texture exports use the CPU when their GPU working buffers exceed the selected budget.",
+        ));
+        prefs.gpu_memory_budget_mb = match (automatic, prefs.gpu_memory_budget_mb) {
+            (true, _) => 0,
+            (false, 0) => CHOSEN_GPU_MEMORY_START_MB,
+            (false, chosen) => chosen,
+        };
+        if !automatic {
+            ui.add(egui::DragValue::new(&mut prefs.gpu_memory_budget_mb).range(1..=u32::MAX).suffix(" MB")).labelled_by(label);
+        }
+    });
+
+    row(ui, tr("Low-resolution material preview"), |ui, label| {
+        ui.checkbox(&mut prefs.material_start_preview, "").labelled_by(label).on_hover_text(tr(
+            "Show a quick preview after opening or resizing until the detailed CPU tiles or the first GPU composite are ready. Turn off to see the finished result as it arrives.",
+        ));
+    });
+
+    ui.horizontal(|ui| {
+        ui.add_space(12.0);
+        ui.add_enabled_ui(false, |ui| {
+            let mut uv_scale = 1.0;
+            ui.vertical(|ui| {
+                ui.set_width(PAGE_WIDTH - 24.0);
+                not_available(crate::widgets::slider(ui, tr("Default UV scale for materials"), &mut uv_scale, 0.0..=10.0, 0));
+            });
+        });
+    });
+    disabled_text_check(ui, n_("Use simplified thumbnails (improves performance)"), true);
+
+    section(ui, n_("CAMERA OPTIONS"));
+    let speed_width = CONTROL_WIDTH + 12.0;
+    ui.horizontal(|ui| {
+        ui.add_space(12.0);
+        speed_slider(ui, tr("Rotation speed"), &mut prefs.rotation_speed, speed_width);
+    });
+    for (label, speed, inverse) in
+        [(tr("Zoom speed"), &mut prefs.zoom_speed, &mut prefs.zoom_inverse), (tr("Wheel speed"), &mut prefs.wheel_speed, &mut prefs.wheel_inverse)]
+    {
+        ui.horizontal(|ui| {
+            ui.add_space(12.0);
+            speed_slider(ui, label, speed, speed_width);
+            ui.add_space(8.0);
+            ui.checkbox(inverse, tr("Inverse direction"));
+        });
+    }
+
+    row(ui, tr("Zoom axis"), |ui, label| {
+        egui::ComboBox::from_id_salt("settings_zoom_axis")
+            .width(CONTROL_WIDTH)
+            .selected_text(tr(prefs.zoom_axis.label()))
+            .show_ui(ui, |ui| {
+                for axis in ZoomAxis::ALL {
+                    ui.selectable_value(&mut prefs.zoom_axis, axis, tr(axis.label()));
+                }
+            })
+            .response
+            .labelled_by(label)
+            .on_hover_text(tr("Choose the drag axis for the 3D view and the Zoom buttons in both views."));
+    });
+
+    section(ui, n_("BAKING OPTIONS"));
+    text_check(ui, n_("Save preprocessed scene files"), &mut prefs.save_preprocessed_scene_files);
+    ui.small(tr("The preprocessed scene file preference is saved for future use."));
+    text_check(ui, n_("Enable live preview baking process"), &mut prefs.live_preview_baking);
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
 /// What the General page shows besides the working copy, read once per pass: which languages a font draws, the
 /// machine's cores and memory, the hardware's GPU raytracing, and the texts built from them.
@@ -432,7 +752,137 @@ impl GeneralShown {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
+<<<<<<< HEAD
             let (cores, available_ram_bytes) = settings_resources(ctx);
+=======
+            let default = crate::local_cache_folder("").display().to_string();
+            ui.add(egui::TextEdit::singleline(&mut prefs.local_cache_directory).hint_text(default).desired_width(CONTROL_WIDTH - 24.0)).labelled_by(label);
+            let reset = ui.add(egui::Button::new("R").frame(false)).on_hover_text(tr("Reset to the default folder"));
+
+            // Screen readers hear what the single letter does
+            let name = format!("R, {}", tr("Reset to the default folder"));
+            reset.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            if reset.clicked() {
+                prefs.local_cache_directory.clear();
+            }
+        }
+
+        // The browser has no folders
+        #[cfg(target_arch = "wasm32")]
+        ui.add_enabled_ui(false, |ui| {
+            let mut path = String::new();
+            not_available(ui.add(egui::TextEdit::singleline(&mut path).desired_width(CONTROL_WIDTH - 24.0))).labelled_by(label);
+            not_available(ui.add(egui::Button::new("R").frame(false)));
+        });
+    });
+
+    #[cfg(not(target_arch = "wasm32"))]
+    ui.small(tr("Cooked material maps and packages for MaterialCraft go to its work folder."));
+
+    row(ui, tr("Local cache budget (in MB)"), |ui, label| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+
+        // Halving below 1 MiB restores Auto
+        let smaller = ui.add(egui::Button::new("−").frame(false)).on_hover_text(tr("Smaller cache budget"));
+        let name = format!("−, {}", tr("Smaller cache budget"));
+        smaller.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+        if smaller.clicked() {
+            prefs.cache_budget_mib = prefs.cache_budget_mib.map(|mib| mib / 2).filter(|&mib| mib > 0);
+        }
+
+        // Start from current cache usage when leaving Auto
+        let larger = ui.add(egui::Button::new("+").frame(false)).on_hover_text(tr("Larger cache budget"));
+        let name = format!("+, {}", tr("Larger cache budget"));
+        larger.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+        if larger.clicked() {
+            let held_mib = texturecraft_engine::compose::cache_budget::ledger().held_bytes().div_ceil(1 << 20);
+            let held_mib = u32::try_from(held_mib).unwrap_or(u32::MAX).max(1);
+
+            // A saved 0 is Auto too
+            prefs.cache_budget_mib = Some(prefs.cache_budget_mib.filter(|&mib| mib > 0).map_or(held_mib, |mib| mib.saturating_mul(2)));
+        }
+
+        // 0 shows and types as Auto: no cap
+        let mut mib = prefs.cache_budget_mib.unwrap_or(0);
+        let auto = tr("Auto");
+        let changed = ui
+            .add(
+                egui::DragValue::new(&mut mib)
+                    .range(0..=u32::MAX)
+                    .speed(CACHE_BUDGET_DRAG_SPEED)
+                    .custom_formatter(move |value, _| if value < 1.0 { auto.to_owned() } else { format!("{value:.0}") })
+                    .custom_parser(move |text| if text.trim().eq_ignore_ascii_case(auto) { Some(0.0) } else { text.trim().parse().ok() }),
+            )
+            .labelled_by(label)
+            .on_hover_text(tr("Memory for maps TextureCraft can rebuild: generator fields, curvature and micro details, layers below the painted one, path tiles and thumbnails. On Auto they are kept while the system has memory to spare and the least recently used go first when it gets tight or they pass Max RAM for file work. A number caps them in MB as well."))
+            .changed();
+        if changed {
+            prefs.cache_budget_mib = (mib > 0).then_some(mib);
+        }
+    });
+    row(ui, tr("Material preview shader"), |ui, _| {
+        let text = format!("{}\n{}", tr("Select a preview shader"), tr("(default)"));
+        not_available(ui.add_enabled(false, egui::Button::new(text).min_size(vec2(CONTROL_WIDTH, 40.0))));
+    });
+
+    section(ui, n_("FILES"));
+    row(ui, tr("Cache directory"), |ui, label| {
+        #[cfg(not(target_arch = "wasm32"))]
+        let mut path = std::env::temp_dir().display().to_string();
+        #[cfg(target_arch = "wasm32")]
+        let mut path = String::new();
+        ui.add_enabled_ui(false, |ui| {
+            not_available(ui.add(egui::TextEdit::singleline(&mut path).desired_width(CONTROL_WIDTH - 24.0))).labelled_by(label);
+            not_available(ui.add(egui::Button::new("R").frame(false)));
+        });
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    row(ui, tr("Data folder"), |ui, label| {
+        // The launcher fixes the Nightly data folder before the app starts
+        if crate::has_data_root() {
+            ui.label(RichText::new(crate::data_dir().display().to_string()).small().color(tokens.text_dim))
+                .labelled_by(label)
+                .on_hover_text(tr("TextureCraft Nightly keeps its data in its own profile."));
+            return;
+        }
+
+        let default = crate::data_folder("").display().to_string();
+        ui.add(egui::TextEdit::singleline(&mut prefs.data_folder).hint_text(default).desired_width(CONTROL_WIDTH - 30.0))
+            .labelled_by(label)
+            .on_hover_text(tr("Applies on restart."));
+        if ui.button("...").on_hover_text(tr("Choose the data folder")).clicked() {
+            *pick = Some(SettingsFolder::DataFolder);
+        }
+    });
+
+    section(ui, n_("SPARSE VIRTUAL TEXTURE"));
+    disabled_text_check(ui, n_("Hardware support acceleration"), true);
+
+    section(ui, n_("RESOURCES"));
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        row(ui, tr("Max CPU threads for work"), |ui, label| {
+            let mut threads = work_threads_shown(prefs.work_threads, available_cores);
+            let slider = ui
+                .add(egui::Slider::new(&mut threads, 1..=available_cores.max(1)).step_by(1.0))
+                .labelled_by(label)
+                .on_hover_text(tr("Threads that paint, bake and export. Applies on restart."));
+            if slider.changed() {
+                prefs.work_threads = work_threads_stored(threads, available_cores);
+            }
+            cores_in_total(ui, available_cores);
+        });
+        row(ui, tr("Cores kept for the UI"), |ui, label| {
+            ui.add(egui::Slider::new(&mut prefs.reserved_cores, 0..=available_cores).step_by(1.0))
+                .labelled_by(label)
+                .on_hover_text(tr("Cores that saving, export, import, baking and previews leave free so the window stays responsive."));
+            cores_in_total(ui, available_cores);
+        });
+        row(ui, tr("Max RAM for file work"), |ui, label| {
+            ui.add(egui::Slider::new(&mut prefs.save_ram_percent, 0..=100).step_by(1.0).suffix(" %"))
+                .labelled_by(label)
+                .on_hover_text(tr("Share of free memory that saving and imports may use. 0 % uses at least 1 %"));
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
             let budget_bytes = texturecraft_engine::formats::save_ram_budget(available_ram_bytes, prefs.save_ram_percent);
             let save_ram_help = tr("Share of free memory that saving and imports may use. 0 % uses at least 1 %").to_owned();
             let save_ram_estimate = format!("≈ {:.2} GiB", budget_bytes as f64 / (1_u64 << 30) as f64);

@@ -317,6 +317,38 @@ fn ok_after_the_ticked_file_went_missing_reports_it_and_stays_open() {
 }
 
 #[test]
+<<<<<<< HEAD
+=======
+fn enter_confirms_but_not_a_text_fields_enter() {
+    let dir = temp_dir("enter");
+    let mut h = app_on_a_quad(&dir);
+    std::fs::write(dir.join("quad.obj"), TRIANGLE).unwrap();
+
+    open_window(&mut h);
+
+    // Ticked without a click, which would leave the box focused
+    h.state_mut().ui.windows.project_config.as_mut().unwrap().reimport = true;
+
+    // Typing the project's name: Enter belongs to the text field (the panels behind the window wait for it)
+    in_window(&h, Role::TextInput, "Project name").focus();
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+
+    assert!(h.ctx.memory(|memory| memory.focused()).is_none(), "Enter ended the typing");
+    assert!(window_is_open(&h), "and did not press OK");
+    assert_eq!(h.state().session.mesh.triangle_count(), 2);
+
+    // With nothing focused, Enter is OK
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+
+    assert!(!window_is_open(&h));
+    assert_eq!(h.state().session.mesh.triangle_count(), 1, "the tick was applied");
+}
+
+#[test]
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 fn picking_the_projects_own_file_again_drops_the_choice_and_its_tick() {
     let dir = temp_dir("own");
     let mut h = app_on_a_quad(&dir);

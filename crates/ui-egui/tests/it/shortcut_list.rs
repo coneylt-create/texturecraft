@@ -94,6 +94,32 @@ fn the_settings_page_disables_editing_shortcuts_for_unavailable_actions() {
 }
 
 #[test]
+<<<<<<< HEAD
+=======
+fn greater_and_less_select_the_next_and_previous_camera() {
+    let mut h = harness();
+    let session = &mut h.state_mut().session;
+    texturecraft_engine::execute(session, "camera.add", &json!({"name": "A"})).unwrap();
+    let first = (session.camera.yaw, session.camera.pitch);
+    texturecraft_engine::execute(session, "camera.snapRotate.left", &json!({})).unwrap();
+    texturecraft_engine::execute(session, "camera.add", &json!({"name": "B"})).unwrap();
+    let second = (session.camera.yaw, session.camera.pitch);
+    assert_ne!(first, second);
+    h.run_steps(2);
+
+    h.state_mut().ui.keymap.insert("camera.next".into(), "Shift+Period".into());
+    h.state_mut().ui.keymap.insert("camera.previous".into(), "Shift+Comma".into());
+    h.run_steps(2);
+    // The last saved camera is shown: the next one is the first
+    press(&mut h, Key::Period, Modifiers::SHIFT);
+    let angles = |h: &Harness<'_, TextureCraftApp>| (h.state().session.camera.yaw, h.state().session.camera.pitch);
+    assert_eq!(angles(&h), first, ">");
+    press(&mut h, Key::Comma, Modifiers::SHIFT);
+    assert_eq!(angles(&h), second, "<");
+}
+
+#[test]
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 fn a_key_listed_for_a_missing_function_is_reported_as_shared() {
     let mut h = harness();
     open_settings(&mut h);
@@ -146,5 +172,9 @@ fn a_saved_shortcut_on_a_reference_key_does_not_block_settings() {
     h.run_steps(3);
 
     assert!(!h.state().ui.windows.settings, "an existing shortcut must not prevent confirming Settings");
+<<<<<<< HEAD
     assert_eq!(h.state().ui.keymap.get("window.toggle_panels").map(String::as_str), Some("Q"));
+=======
+    assert_eq!(h.state().ui.keymap.get("ui.hideUi").map(String::as_str), Some("Q"));
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 }

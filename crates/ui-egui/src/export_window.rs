@@ -32,10 +32,24 @@ mod set_list;
 mod set_page;
 mod tree_file;
 
+<<<<<<< HEAD
 pub(crate) use choices::{depth_label, depth_options, template_groups};
 use job::{export_selection, start_export};
 pub(crate) use job::{logic, step};
 use params::largest_set;
+=======
+/// The Export textures window's id: its place, and the layer that holds the input while it shows
+pub(crate) const DIALOG_ID: &str = "export_textures";
+
+/// The reference window's size; a smaller screen gets a smaller window
+const REFERENCE_WINDOW_SIZE_POINTS: egui::Vec2 = egui::vec2(1100.0, 740.0);
+/// Space kept free around the content on a small screen: the title bar, the frame and a gap
+const WINDOW_VIEWPORT_MARGIN_POINTS: f32 = 72.0;
+/// The content runs nearly to the window's frame: one point inside its edge
+const CONTENT_INSET: i8 = 1;
+/// The widest dilation the slider offers, the cap `export.run` puts on its `dilation`
+const MAX_DILATION_PIXELS: u32 = 256;
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
 /// The Export window's body when it first opens, as production's window (1100 x 740); the size the user leaves it at wins
 const EXPORT_BODY_SIZE: egui::Vec2 = egui::vec2(1100.0, 740.0);
@@ -460,3 +474,257 @@ fn cancel(app: &mut TextureCraftApp) {
     }
     app.ui.windows.export = false;
 }
+<<<<<<< HEAD
+=======
+
+/// Escape closes the window as Cancel does after shortcut routing checks higher-priority inputs.
+pub(crate) fn keys_in(app: &mut TextureCraftApp, input: &mut egui::InputState) {
+    if input.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+        app.ui.export.job = None;
+        cancel(app);
+    }
+}
+
+/// The bottom bar: Export, Save settings, Cancel and the texture count, Reset all on SETTINGS; while exporting, progress
+fn footer(app: &mut TextureCraftApp, ui: &mut Ui, window: egui::Rect, y: f32, do_export: &mut bool, canceled: &mut bool) -> Option<Vec<ExportSetPlan>> {
+    let slot = |k: f32| {
+        let right = window.right() - RIGHT_MARGIN - k * (FOOTER_BUTTON_WIDTH + FOOTER_BUTTON_GAP);
+        drawn::control_rect(right - FOOTER_BUTTON_WIDTH, right, y)
+    };
+    if let Some(job) = &app.ui.export.job {
+        let done = job.total - job.pending.len();
+        let progress = if job.total == 0 { 1.0 } else { done as f32 / job.total as f32 };
+        if drawn::button(ui, slot(0.0), tr("Cancel Export"), false, true).clicked() {
+            app.ui.export.job = None;
+        }
+        let bar = drawn::control_rect(window.left() + LEFT_MARGIN, slot(0.0).left() - FOOTER_BUTTON_GAP, y);
+        let look = ExportLook::get(ui.ctx());
+        let response = ui.put(bar, egui::ProgressBar::new(progress).fill(look.outline).text(format!("{:.0}%", progress * 100.0)));
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
+        return None;
+    }
+
+    // OUTPUT TEMPLATES shows no count; a template edit that does not validate holds Save and Export
+    let templates_tab = app.ui.export.tab == 1;
+    let draft_valid = app.ui.export.draft.as_ref().is_none_or(|draft| draft.validate().is_ok());
+    let any = !export_selection(app).is_empty() && draft_valid;
+    let export = drawn::button(ui, slot(0.0), tr("Export"), true, any);
+    if export.on_hover_text(tr("Write the selected textures, and the extra files ticked in the settings")).clicked() {
+        *do_export = true;
+    }
+
+    // Saving closes the window without starting an export
+    let save = drawn::button(ui, slot(1.0), tr("Save settings"), false, draft_valid);
+    if save.on_hover_text(tr("Keep these settings for the next export and close the window")).clicked() {
+        app.ui.windows.export = false;
+    }
+    let cancel = drawn::button(ui, slot(2.0), tr("Cancel"), false, true);
+    if cancel.on_hover_text(tr("Close the window and go back to the settings it opened with")).clicked() {
+        *canceled = true;
+    }
+    let list_plans = (app.ui.export.tab == 2).then(|| selected_plans(app));
+    if !templates_tab {
+        let texture_count = match &list_plans {
+            Some(plans) => plans
+                .iter()
+                .try_fold(0, |count, set| {
+                    let files = set.files.as_ref().ok()?;
+                    Some(count + files.as_array().map_or(0, Vec::len))
+                })
+                .unwrap_or(0),
+            None => selected_texture_count(app),
+        };
+        let look = ExportLook::get(ui.ctx());
+        let count = trf("{n} textures selected for export", &[("n", &texture_count)]);
+        let left = slot(2.0).left() - COUNT_GAP - drawn::text_width(ui, &count, false);
+        drawn::label_at(ui, left, y, &count, look.text_dim, false);
+    }
+
+    let reset_rect = drawn::control_rect(window.left() + LEFT_MARGIN, window.left() + LEFT_MARGIN + FOOTER_BUTTON_WIDTH, y);
+    if app.ui.export.tab == 0
+        && drawn::button(ui, reset_rect, tr("Reset all"), false, true).on_hover_text(tr("Restore the export defaults and select every texture")).clicked()
+    {
+        // Keep ownership so Cancel can restore the opening settings
+        let export = &mut app.ui.export;
+        let (opened_with, owner, owner_id) = (export.opened_with.take(), std::mem::take(&mut export.owner), export.owner_id);
+        app.ui.export = ExportUi { opened_with, owner, owner_id, ..ExportUi::default() };
+    }
+
+    list_plans
+}
+
+/// The SETTINGS tab in `body`: the texture set list, a divider, then the selected page
+fn settings_tab(app: &mut TextureCraftApp, ui: &mut Ui, body: egui::Rect, presets: &[ExportPreset]) {
+    let list = body.with_max_x(body.left() + SET_LIST_WIDTH);
+    set_list(app, ui, list);
+    drawn::divider(ui, egui::Rect::from_min_max(list.right_top(), list.right_bottom() + vec2(1.0, 0.0)));
+    let page = body.with_min_x(list.right() + 1.0);
+    match app.ui.export.page {
+        Some(ts) if ts < app.session.set_count() => {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(page), |ui| {
+                egui::ScrollArea::both().id_salt("export_texture_set_page").auto_shrink([false; 2]).show(ui, |ui| {
+                    let size = vec2(ui.available_width().max(MIN_PAGE_WIDTH), ui.available_height().max(MIN_SET_PAGE_HEIGHT));
+                    let (content, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                    let place = PagePlace { left: content.left() - list.width() - 1.0, top: content.top() - TAB_ROW_HEIGHT, right: content.right() };
+                    set_page(app, ui, ts, place, content.bottom(), presets);
+                });
+            });
+        }
+
+        // A short or narrow window scrolls the page, so every control stays reachable
+        _ => {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(page), |ui| {
+                egui::ScrollArea::both().id_salt("export_settings_page").auto_shrink([false; 2]).show(ui, |ui| {
+                    let size = vec2(ui.available_width().max(MIN_PAGE_WIDTH), GLOBAL_PAGE_HEIGHT);
+                    let (content, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                    let place = PagePlace { left: content.left() - list.width() - 1.0, top: content.top() - TAB_ROW_HEIGHT, right: content.right() };
+                    global_page(app, ui, place, presets);
+                });
+            });
+        }
+    }
+}
+
+pub fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
+    let showing_templates = app.ui.export.tab == 1;
+    if !app.ui.windows.export {
+        crate::export_templates::clear_map_previews(ctx);
+
+        // The window opens on SETTINGS again; an export stops with it
+        let export = &mut app.ui.export;
+        export.job = None;
+        export.ask = None;
+        export.pending_drop = None;
+        export.opened_with = None;
+        export.tab = 0;
+        export.page = None;
+        return;
+    }
+
+    // Settings saved under the default template's old name
+    if !app.session.has_user_export_preset(&app.ui.export.preset)
+        && let Some(b) = texturecraft_engine::formats::builtin_preset(&app.ui.export.preset)
+        && b.name != app.ui.export.preset
+    {
+        app.ui.export.preset = b.name;
+    }
+    keep_file_type_visible(&mut app.ui.export);
+    follow_texture_sets(app);
+
+    // A map waiting for its source channel belongs to the OUTPUT TEMPLATES tab
+    if app.ui.export.tab != 1 {
+        app.ui.export.pending_drop = None;
+    }
+    if app.ui.export.opened_with.is_none() {
+        let mut now = app.ui.export.clone();
+        now.draft = None;
+        app.ui.export.opened_with = Some(Box::new(now));
+    }
+
+    let mut open = true;
+    let mut do_export = false;
+    let mut canceled = false;
+    let presets = texturecraft_engine::formats::builtin_preset_catalog();
+    let look = ExportLook::get(ctx);
+
+    // The reference size includes the frame and title bar
+    let style = ctx.global_style();
+    let title_frame = egui::Frame::window(&style);
+    let frame = title_frame.inner_margin(CONTENT_INSET);
+    let title_height = ctx.fonts_mut(|fonts| fonts.row_height(&egui::TextStyle::Heading.resolve(&style))) + style.spacing.item_spacing.y;
+    let chrome = vec2(frame.total_margin().sum().x, title_frame.total_margin().sum().y + title_height);
+    let window_size =
+        (REFERENCE_WINDOW_SIZE_POINTS + chrome).min(ctx.content_rect().size() - vec2(WINDOW_VIEWPORT_MARGIN_POINTS, WINDOW_VIEWPORT_MARGIN_POINTS));
+    let dialog = crate::windows::dialog(ctx, DIALOG_ID, tr("Export textures"), &mut open)
+        .configure(|window| window.title_frame(title_frame).frame(frame).default_size(window_size));
+    dialog.show(ctx, |ui| {
+        // Nothing to export without a project
+        if !app.session.project_open {
+            ui.label(tr("No project is open"));
+            return;
+        }
+
+        look.apply(ui.style_mut());
+        let window = ui.max_rect();
+        ui.allocate_rect(window, egui::Sense::hover());
+        let body =
+            egui::Rect::from_min_max(egui::pos2(window.left(), window.top() + TAB_ROW_HEIGHT), egui::pos2(window.right(), window.bottom() - FOOTER_HEIGHT));
+
+        // The tabs, and the tab's own control at the row's right end
+        let tab_strip = egui::Rect::from_min_max(egui::pos2(window.left(), window.top() + TAB_TOP), egui::pos2(window.right(), body.top()));
+        let labels = [tr("Settings"), tr("Output templates"), tr("List of exports")];
+        if let Some(tab) = drawn::tabs(ui, tab_strip, window.left() + TABS_LEFT, &labels, usize::from(app.ui.export.tab)) {
+            app.ui.export.tab = tab as u8;
+        }
+        let right = window.right() - RIGHT_MARGIN;
+        let row_y = window.top() + TAB_ROW_CONTROLS_Y;
+        match app.ui.export.tab {
+            1 => crate::export_templates::naming_pattern(ui, window.right(), row_y),
+            2 => {
+                let width = drawn::text_width(ui, tr("Open output directory"), false) + OPEN_DIRECTORY_PADDING;
+                let rect = drawn::control_rect(window.right() - OPEN_DIRECTORY_FROM_RIGHT - width, window.right() - OPEN_DIRECTORY_FROM_RIGHT, row_y);
+
+                // The browser downloads the files instead
+                #[cfg(target_arch = "wasm32")]
+                drawn::button(ui, rect, tr("Open output directory"), false, false).on_hover_text(tr(NOT_AVAILABLE));
+                #[cfg(not(target_arch = "wasm32"))]
+                if drawn::button(ui, rect, tr("Open output directory"), false, true).clicked() {
+                    open_output_directory(app);
+                }
+            }
+            _ => {
+                let rect = drawn::control_rect(right - FOOTER_BUTTON_WIDTH, right, row_y);
+                if drawn::button(ui, rect, tr("Include all"), false, true).on_hover_text(tr("Select every texture set, UV tile and output map")).clicked() {
+                    app.ui.export.skip.clear();
+                    for o in app.ui.export.sets.values_mut() {
+                        o.maps.values_mut().for_each(|m| m.enabled = true);
+                    }
+                    app.ui.export.sets.retain(|_, o| !o.is_default());
+                }
+            }
+        }
+
+        let footer_y = window.bottom() - FOOTER_MIDDLE_FROM_BOTTOM;
+        drawn::divider(ui, egui::Rect::from_min_max(body.left_bottom(), body.right_bottom() + vec2(0.0, 1.0)));
+        let list_plans = footer(app, ui, window, footer_y, &mut do_export, &mut canceled);
+
+        // The tabs lay out from the body; a child clips what an overflow would draw past it
+        let mut body_ui = ui.new_child(egui::UiBuilder::new().max_rect(body));
+        body_ui.shrink_clip_rect(body);
+        let ui = &mut body_ui;
+        match app.ui.export.tab {
+            1 => crate::export_templates::tab(app, ui, body, presets),
+            2 => list_tab(app, ui, body, list_plans.as_deref()),
+            _ => settings_tab(app, ui, body, presets),
+        }
+    });
+    crate::export_templates::ask(app, ctx);
+
+    // Keep text focus before egui clears it on Escape
+    app.ui.export.field_had_keyboard = ctx.text_edit_focused();
+
+    if (showing_templates || app.ui.export.tab == 1) && (canceled || !open || !app.ui.windows.export || app.ui.export.tab != 1 || do_export) {
+        crate::export_templates::clear_map_previews(ctx);
+    }
+
+    // Dismissal must run before the next write
+    if canceled || !open {
+        app.ui.export.job = None;
+        cancel(app);
+        return;
+    }
+
+    // Write the next set after the window handles cancellation
+    if app.ui.export.job.is_some() && !do_export {
+        export_step(app, ctx.cumulative_frame_nr());
+        ctx.request_repaint();
+    }
+    if do_export {
+        start_export(app);
+        if let Some(job) = app.ui.export.job.as_mut() {
+            job.frame = ctx.cumulative_frame_nr();
+        }
+        ctx.request_repaint();
+    }
+}
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9

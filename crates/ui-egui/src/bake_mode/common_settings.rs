@@ -1,4 +1,10 @@
+<<<<<<< HEAD
 use super::Edits;
+=======
+use super::bake_fields::BakeFields;
+use super::bake_setting_edits::BakeSettingEdits;
+use super::controls::{number, section};
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 use crate::TextureCraftApp;
 use crate::i18n::tr;
 use craft::behavior::IconId;
@@ -42,6 +48,7 @@ const BRUSH_RADIUS: std::ops::RangeInclusive<f32> = 0.002..=0.2;
 /// Widest dilation the slider offers, in texels (the bake settings command accepts the same)
 const MAX_DILATION_WIDTH: u32 = 128;
 
+<<<<<<< HEAD
 /// The icon of every section's reset button
 const RESET_ICON: &str = "clock-counter-clockwise";
 
@@ -66,13 +73,54 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
                 edits.check(ui, tr("Ignore Backface"), &mut settings.high_poly.ignore_backface);
                 edits.choice(
                     ui,
+=======
+/// The settings this panel compares across selected texture sets
+pub(super) fn model(settings: &BakeSettings) -> Value {
+    json!({
+        "common": settings.common,
+        "high_poly": settings.high_poly,
+        "cage": settings.cage,
+        "skew": settings.skew,
+    })
+}
+
+/// The Common Settings, Cage and Skew Correction sections, cage and skew greyed with the reason when they can't apply
+pub(super) fn show(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, settings: &mut BakeSettings, edits: &mut BakeSettingEdits) -> Option<Value> {
+    let mut fields = edits.fields(String::new());
+    let mut reset = Map::new();
+    let has_high = !app.session.doc.bake_meshes.high.is_empty();
+    let common_reset = section(sheet, tr("Common Settings"), &[], |sheet| {
+        sheet.sub_header(tr("Output Settings"), |sheet| {
+            output_size(sheet, &mut settings.common, &mut fields);
+            let antialiasing = BakeAntialiasing::ALL.map(|option| (option, antialiasing_label(option)));
+            fields.choice(sheet, "common.antialiasing", tr("Antialiasing"), &mut settings.common.antialiasing, &antialiasing);
+            fields.integer(sheet, "common.dilation", tr("Dilation Width"), &mut settings.common.dilation, 0..=MAX_DILATION_WIDTH);
+            fields.check(sheet, "common.apply_diffusion", tr("Apply Diffusion"), &mut settings.common.apply_diffusion);
+        });
+        sheet.sub_header(tr("High-Poly Parameters"), |sheet| {
+            fields.check(sheet, "high_poly.use_low_as_high", tr("Use Low Poly Mesh as High Poly Mesh"), &mut settings.high_poly.use_low_as_high);
+            high_poly_scene(app, sheet);
+
+            // Keep high-poly controls visible when their input is missing
+            sheet.greyed(has_high, Some(tr("These settings apply once a high poly mesh is loaded.")), |sheet| {
+                fields.check(sheet, "high_poly.ignore_backface", tr("Ignore Backface"), &mut settings.high_poly.ignore_backface);
+                fields.choice(
+                    sheet,
+                    "high_poly.match_mode",
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
                     tr("Match"),
                     &mut settings.high_poly.match_mode,
                     &[(MeshMatchMode::Always, tr("Always")), (MeshMatchMode::ByMeshName, tr("By Mesh Name"))],
                 );
+<<<<<<< HEAD
                 edits.text(ui, tr("Low Poly Mesh Suffix"), &mut settings.high_poly.low_suffix);
                 edits.text(ui, tr("High Poly Mesh Suffix"), &mut settings.high_poly.high_suffix);
                 edits.text(ui, tr("Ignore Backface Suffix"), &mut settings.high_poly.ignore_backface_suffix);
+=======
+                fields.text_input(sheet, "high_poly.low_suffix", tr("Low Poly Mesh Suffix"), &mut settings.high_poly.low_suffix);
+                fields.text_input(sheet, "high_poly.high_suffix", tr("High Poly Mesh Suffix"), &mut settings.high_poly.high_suffix);
+                fields.text_input(sheet, "high_poly.ignore_backface_suffix", tr("Ignore Backface Suffix"), &mut settings.high_poly.ignore_backface_suffix);
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
             });
         });
     });
@@ -97,9 +145,16 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
         } else {
             tr("The cage applies once a high poly mesh is loaded.")
         };
+<<<<<<< HEAD
         edits.greyed(cage_applies, Some(reason), |edits| {
             edits.choice(
                 ui,
+=======
+        sheet.greyed(cage_applies, Some(reason), |sheet| {
+            fields.choice(
+                sheet,
+                "cage.kind",
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
                 tr("Cage Type"),
                 &mut settings.cage.kind,
                 &[
@@ -109,12 +164,35 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
                 ],
             );
             if settings.cage.kind == CageType::DistanceBased {
+<<<<<<< HEAD
                 paint_button(app, ui, edits, BakePaintTarget::Cage);
                 edits.dependent(ui, true, tr("Cage distances"), |edits, ui| {
                     edits.number(ui, tr("Max Frontal Distance"), &mut settings.cage.max_frontal, 0.0..=MAX_CAGE_DISTANCE, CAGE_DISTANCE_DECIMALS);
                     edits.number(ui, tr("Max Rear Distance"), &mut settings.cage.max_rear, 0.0..=MAX_CAGE_DISTANCE, CAGE_DISTANCE_DECIMALS);
                     edits.check(ui, tr("Relative to Bounding Box"), &mut settings.cage.relative_to_bounding_box);
                     edits.check(ui, tr("Average Normals"), &mut settings.cage.average_normals);
+=======
+                paint_button(app, sheet, BakePaintTarget::Cage);
+                sheet.indented(|sheet| {
+                    fields.number(
+                        sheet,
+                        "cage.max_frontal",
+                        tr("Max Frontal Distance"),
+                        &mut settings.cage.max_frontal,
+                        0.0..=MAX_CAGE_DISTANCE,
+                        CAGE_DISTANCE_DECIMALS,
+                    );
+                    fields.number(
+                        sheet,
+                        "cage.max_rear",
+                        tr("Max Rear Distance"),
+                        &mut settings.cage.max_rear,
+                        0.0..=MAX_CAGE_DISTANCE,
+                        CAGE_DISTANCE_DECIMALS,
+                    );
+                    fields.check(sheet, "cage.relative_to_bounding_box", tr("Relative to Bounding Box"), &mut settings.cage.relative_to_bounding_box);
+                    fields.check(sheet, "cage.average_normals", tr("Average Normals"), &mut settings.cage.average_normals);
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
                 });
             }
         });
@@ -136,6 +214,7 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
 
     // Explain why the disabled control is unavailable
     let skew_applies = has_high && settings.skew_applies();
+<<<<<<< HEAD
     let skew_menu = reset_menu(tr("Reset Skew Correction Parameters"), tr("Clear All Skew Paint Strokes"));
     let skew_reset = section(ui, tr("Skew Correction"), tr("Reset Skew Correction"), &skew_menu, |ui| {
         edits.greyed(skew_applies, Some(skew_unavailable_reason(settings, has_high)), |edits| {
@@ -148,6 +227,24 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
             });
             edits.choice(
                 ui,
+=======
+    let mut menu = [""; 3];
+    (menu[RESET_PARAMETERS], menu[CLEAR_STROKES], menu[RESET_AND_CLEAR]) =
+        (tr("Reset Skew Correction Parameters"), tr("Clear All Skew Paint Strokes"), tr("Reset and Clear All"));
+    let skew_reset = section(sheet, tr("Skew Correction"), &menu, |sheet| {
+        sheet.greyed(skew_applies, Some(skew_unavailable_reason(settings, has_high)), |sheet| {
+            paint_button(app, sheet, BakePaintTarget::Skew);
+            fields.check(sheet, "skew.edge_protection", tr("Edge Protection"), &mut settings.skew.edge_protection);
+            sheet.greyed(settings.skew.edge_protection, None, |sheet| {
+                sheet.indented(|sheet| {
+                    fields.number(sheet, "skew.edge_distance", tr("Edge Distance"), &mut settings.skew.edge_distance, 0.0..=1.0, 2);
+                    fields.number(sheet, "skew.edge_contrast", tr("Edge Contrast"), &mut settings.skew.edge_contrast, 0.0..=1.0, 2);
+                });
+            });
+            fields.choice(
+                sheet,
+                "skew.method",
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
                 tr("Skew Correction Method"),
                 &mut settings.skew.method,
                 &[(SkewCorrectionMethod::MeshNormalsBased, tr("Mesh Normals Based")), (SkewCorrectionMethod::FaceNormalsBased, tr("Face Normals Based"))],
@@ -226,6 +323,7 @@ pub(super) fn antialiasing_label(antialiasing: BakeAntialiasing) -> &'static str
 const SMALLEST_OUTPUT_SIZE: u32 = 32;
 
 /// Width, the link, then the height it ties to the width, as in the reference
+<<<<<<< HEAD
 fn output_size(ui: &mut Ui, edits: &mut Edits, settings: &mut CommonBakeSettings) {
     let sizes: Vec<Entry<BakeResolution>> = BakeResolution::ALL
         .into_iter()
@@ -253,11 +351,39 @@ fn output_size(ui: &mut Ui, edits: &mut Edits, settings: &mut CommonBakeSettings
     }
     if let Some(size) = picked_height {
         settings.resolution_height = Some(size);
+=======
+fn output_size(sheet: &mut PropertySheet<'_>, settings: &mut CommonBakeSettings, fields: &mut BakeFields<'_>) {
+    let sizes: Vec<BakeResolution> = BakeResolution::ALL.into_iter().filter(|resolution| resolution.pixels() >= SMALLEST_OUTPUT_SIZE).collect();
+    let was_linked = settings.resolution_height.is_none();
+    let mut linked = was_linked;
+    let height = settings.resolution_height.unwrap_or(settings.resolution);
+    let picked = sheet.dropdown_pair_above(
+        tr("Output Size"),
+        [
+            (settings.resolution, fields.is_mixed("common.resolution", settings.resolution)),
+            (height, fields.is_mixed("common.resolution_height", settings.resolution_height)),
+        ],
+        &sizes,
+        |size| size.pixels().to_string(),
+        &mut linked,
+        tr("Lock Output Size"),
+    );
+
+    match picked {
+        Some((0, size)) => {
+            settings.resolution = size;
+            fields.set("common.resolution", size);
+        }
+        Some((_, size)) => {
+            settings.resolution_height = Some(size);
+            fields.set("common.resolution_height", size);
+        }
+        None => {}
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     }
-    if linked {
-        settings.resolution_height = None;
-    } else if settings.resolution_height.is_none() {
-        settings.resolution_height = Some(settings.resolution);
+
+    if linked != was_linked {
+        fields.set_output_size_linked(linked);
     }
 }
 
@@ -333,6 +459,7 @@ fn paint_button(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, targe
         brush.target = target;
     }
     if brush.on && brush.target == target {
+<<<<<<< HEAD
         // The brush belongs to the view, not to the bake settings: its sliders record no edit
         edits.dependent(ui, true, tr("Brush"), |edits, ui| {
             for (name, value, range, decimals) in [
@@ -345,6 +472,12 @@ fn paint_button(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, targe
                     *value = *picked as f32;
                 }
             }
+=======
+        sheet.indented(|sheet| {
+            number(sheet, tr("Radius"), &mut brush.radius, BRUSH_RADIUS, 3, false);
+            number(sheet, tr("Value"), &mut brush.value, 0.0..=1.0, 2, false);
+            number(sheet, tr("Hardness"), &mut brush.hardness, 0.0..=1.0, 2, false);
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
         });
         if app.ui.layout == crate::state::ViewLayout::Only3D {
             app.ui.layout = crate::state::ViewLayout::Split;

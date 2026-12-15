@@ -119,10 +119,25 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         Some(ToolbarAction::Run(command)) => {
             app.run(command, Value::Null);
         }
+<<<<<<< HEAD
         Some(ToolbarAction::SmartMaterials) => {
             app.ui.layer_picker = if smart_open { LayerPicker::Closed } else { LayerPicker::SmartMaterial { under: bar } };
         }
         None => {}
+=======
+        x += BUTTON_WIDTH + BUTTON_GAP;
+    }
+    let smart_materials = ui.scope_id().with("smart_material_picker");
+    picker_button(ui, control(x, top, MENU_BUTTON_WIDTH), tr("Add smart material"), MenuIcon::Glyph(ic::STACK), smart_materials, &tokens);
+    x += MENU_BUTTON_WIDTH + BUTTON_GAP;
+    if plain_button(ui, control(x, top, BUTTON_WIDTH), ic::FOLDER_SIMPLE, tr("Add folder"), &tokens).clicked() {
+        app.run("layer.add.group", Value::Null);
+    }
+    x += BUTTON_WIDTH + BUTTON_GAP;
+    let remove = control((bar.right() - SIDE_PADDING - BUTTON_WIDTH).max(x), top, BUTTON_WIDTH);
+    if plain_button(ui, remove, ic::TRASH, &app.bindings.tip(tr("Remove layer"), "layer.remove"), &tokens).clicked() {
+        app.run("layer.remove", Value::Null);
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     }
     pickers(app, ui);
 }

@@ -212,10 +212,17 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
     let thumbs = &app.thumbs;
     let images = &app.session.images;
 
+<<<<<<< HEAD
     let statuses: Vec<Entry<usize>> = std::iter::once(Entry::new(0, tr("All")))
         .chain(ResourceStatus::ALL.iter().enumerate().map(|(at, status)| Entry::new(at + 1, tr(status.label()))))
         .collect();
     let mut status_at = window.status_filter.map_or(0, |status| 1 + ResourceStatus::ALL.iter().position(|held| *held == status).unwrap_or(0));
+=======
+    let shown = crate::windows::tool_dialog(ctx, "resources_updater", tr("Resources Updater"), &mut window_open)
+        .default_size(egui::vec2(WINDOW_WIDTH_POINTS, LIST_HEIGHT_POINTS + WINDOW_CHROME_HEIGHT_POINTS))
+        .show(ctx, |ui| {
+            ui.label(format!("{} {}", tr("Project :"), app.session.doc.project.name));
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
     let output = Dialog::new(tr("Resources Updater"))
         .opened(Bind::bound(&mut window_open))

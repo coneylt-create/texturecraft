@@ -13,6 +13,7 @@ mod bake_mode;
 mod bake_presets;
 mod bake_preview;
 mod bake_reset_menus;
+mod bake_set_selection;
 mod bake_sync;
 mod baking_log;
 mod brush_cursor_2d;
@@ -71,7 +72,11 @@ mod mask_export;
 mod mask_fill_rows;
 mod mask_paint_grayscale;
 mod mask_value_swap;
+<<<<<<< HEAD
 mod menu_states;
+=======
+mod modal_dialogs;
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 mod named_layouts;
 mod nav_buttons;
 mod new_project_baked_maps;
@@ -126,6 +131,7 @@ mod view2d_tiles;
 mod view_mode_picker;
 mod viewport_focus;
 mod window_menu_684;
+mod zoom_axis;
 
 mod filter_card;
 mod filter_colour;

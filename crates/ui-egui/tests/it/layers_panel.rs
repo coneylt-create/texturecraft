@@ -484,6 +484,7 @@ fn pick_list_open(h: &Harness<'_, TextureCraftApp>) -> bool {
 #[test]
 fn r_and_a_click_on_the_model_list_the_layers_there_and_a_row_selects_one_without_painting() {
     let (mut h, _) = harness();
+    h.state_mut().ui.keymap.insert("ui.pickLayer".into(), "R".into());
     let session = &mut h.state_mut().session;
     let lower = LayerId(id(execute(session, "layer.add.fill", &json!({"name": "Lower fill", "color": "#aa3322"})).unwrap(), "layer"));
     let upper = LayerId(id(execute(session, "layer.add.fill", &json!({"name": "Upper fill", "color": "#2233aa"})).unwrap(), "layer"));
@@ -566,6 +567,7 @@ fn open_pick_list(h: &mut Harness<'_, TextureCraftApp>) {
 #[test]
 fn the_layer_pick_list_takes_escape_and_its_closing_press_before_an_armed_point_pick() {
     let (mut h, _) = harness();
+    h.state_mut().ui.keymap.insert("ui.pickLayer".into(), "R".into());
     let view = two_fills(&mut h);
     execute(&mut h.state_mut().session, "mask.add.black", &Value::Null).unwrap();
     let effect = id(execute(&mut h.state_mut().session, "effect.add.generator", &json!({"generator": "3dDistance"})).unwrap(), "effect");
@@ -598,19 +600,51 @@ fn the_layer_pick_list_takes_escape_and_its_closing_press_before_an_armed_point_
 #[test]
 fn the_layer_pick_list_closes_when_the_document_changes() {
     let (mut h, _) = harness();
+    h.state_mut().ui.keymap.insert("ui.pickLayer".into(), "R".into());
     two_fills(&mut h);
     open_pick_list(&mut h);
 
     execute(&mut h.state_mut().session, "edit.undo", &Value::Null).unwrap();
     h.run_steps(SETTLE_FRAMES);
 
+<<<<<<< HEAD
     assert!(!pick_list_open(&h));
+=======
+    assert!(h.state().layer_pick_list.is_none());
+}
+
+/// In the split view, a press on the 2D view that closes the list paints nothing there
+#[test]
+fn a_press_on_the_2d_view_that_closes_the_layer_pick_list_does_not_paint() {
+    let (mut h, _) = harness();
+    h.state_mut().ui.keymap.insert("ui.pickLayer".into(), "R".into());
+    two_fills(&mut h);
+    execute(&mut h.state_mut().session, "layer.add.paint", &Value::Null).unwrap();
+    h.state_mut().ui.layout = texturecraft_ui_egui::state::ViewLayout::Split;
+    h.run_steps(SETTLE_FRAMES);
+    let view = h.state().viewport_rect;
+    let over_2d = egui::pos2(view.right() + view.width() * 0.5, view.center().y);
+    let steps = h.state().session.history_labels().len();
+    open_pick_list(&mut h);
+
+    click(&mut h, over_2d);
+    h.run_steps(SETTLE_FRAMES);
+
+    assert!(h.state().layer_pick_list.is_none(), "the press closes the list");
+    assert_eq!(h.state().session.history_labels().len(), steps, "and paints no stroke");
+
+    click(&mut h, over_2d);
+    h.run_steps(SETTLE_FRAMES);
+
+    assert!(h.state().session.history_labels().len() > steps, "the next press paints there");
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 }
 
 /// The list holds the spot it was opened on: a view that changed size or camera no longer has it under that point
 #[test]
 fn the_layer_pick_list_closes_when_the_view_changes() {
     let (mut h, _) = harness();
+    h.state_mut().ui.keymap.insert("ui.pickLayer".into(), "R".into());
     two_fills(&mut h);
     open_pick_list(&mut h);
 
@@ -636,6 +670,7 @@ fn eyedropper_armed(h: &mut Harness<'_, TextureCraftApp>) -> bool {
 #[test]
 fn r_and_a_click_leaves_an_armed_eyedropper_armed() {
     let (mut h, _) = harness();
+<<<<<<< HEAD
     let view = two_fills(&mut h);
     let ctx = h.ctx.clone();
     // An armed eyedropper with the pointer outside every window turns into a screen capture: the user arms it with the
@@ -645,6 +680,11 @@ fn r_and_a_click_leaves_an_armed_eyedropper_armed() {
 
     // `bar` is the waiting colour bar's id; which bar waits does not matter here
     texturecraft_ui_egui::control::handle(h.state_mut(), &ctx, "ui.eyedropper", &json!({"bar": 1}));
+=======
+    h.state_mut().ui.keymap.insert("ui.pickLayer".into(), "R".into());
+    two_fills(&mut h);
+    h.state_mut().picking_color = Some(egui::Id::unique("armed eyedropper"));
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     h.run_steps(SETTLE_FRAMES);
     assert!(eyedropper_armed(&mut h), "armed before the list opens");
 
@@ -662,6 +702,7 @@ fn r_and_a_click_leaves_an_armed_eyedropper_armed() {
 #[test]
 fn a_stroke_released_while_r_is_held_ends() {
     let (mut h, _) = harness();
+    h.state_mut().ui.keymap.insert("ui.pickLayer".into(), "R".into());
     execute(&mut h.state_mut().session, "layer.add.paint", &Value::Null).unwrap();
     h.run_steps(SETTLE_FRAMES);
     let middle = h.state().viewport_rect.center();
@@ -684,6 +725,7 @@ fn a_stroke_released_while_r_is_held_ends() {
 #[test]
 fn the_label_under_the_pointer_is_announced_while_r_is_held() {
     let (mut h, _) = harness();
+    h.state_mut().ui.keymap.insert("ui.pickLayer".into(), "R".into());
     let view = two_fills(&mut h);
     h.event(egui::Event::Key { key: egui::Key::R, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
     h.hover_at(view.center());
@@ -699,6 +741,25 @@ fn the_label_under_the_pointer_is_announced_while_r_is_held() {
     assert!(announced, "the layer's name is announced without moving the focus");
 }
 
+<<<<<<< HEAD
+=======
+#[test]
+fn a_long_layer_pick_hint_stays_inside_the_viewport() {
+    let (mut harness, _) = harness();
+    harness.state_mut().ui.keymap.insert("ui.pickLayer".into(), "R".into());
+    let view = two_fills(&mut harness);
+    let layer_name = "Wide fill ".repeat(24);
+    execute(&mut harness.state_mut().session, "layer.rename", &json!({"name": layer_name})).unwrap();
+
+    harness.event(egui::Event::Key { key: egui::Key::R, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+    harness.hover_at(view.center());
+    harness.run_steps(SETTLE_FRAMES);
+
+    let hint = harness.query_all(by().label_contains(layer_name.trim())).find(|node| node.accesskit_node().live() == egui::accesskit::Live::Polite).unwrap();
+    assert!(view.contains_rect(hint.rect()), "the whole hint fits in the viewport");
+}
+
+>>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 /// The row menu's Add bitmap mask opens the texture picker; the pick lands in the layer's existing mask
 #[test]
 fn the_row_menu_adds_a_bitmap_to_the_clicked_layers_mask() {
@@ -732,6 +793,9 @@ fn the_mask_shortcuts_copy_a_mask_to_another_layer() {
     let other = LayerId(id(execute(&mut h.state_mut().session, "layer.add.fill", &json!({"name": "Plain fill"})).unwrap(), "layer"));
     h.state_mut().run("layer.select", json!({"layer": source.0}));
     h.run_steps(SETTLE_FRAMES);
+    h.state_mut().ui.keymap.insert("mask.copy".into(), "Ctrl+Alt+C".into());
+    h.state_mut().ui.keymap.insert("mask.paste".into(), "Ctrl+Alt+V".into());
+    h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::ALT, egui::Key::C);
     h.run_steps(SETTLE_FRAMES);
     h.state_mut().run("layer.select", json!({"layer": other.0}));
