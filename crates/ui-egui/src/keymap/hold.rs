@@ -1,4 +1,4 @@
-use super::{Binding, CommandRef, Platform};
+use super::{Binding, CommandRef};
 
 /// Viewport modes that last while their key is down. These never run a command on release.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,19 +26,5 @@ impl Hold {
 
     pub(super) fn keys(map: &craft::keymap::Keymap) -> [Vec<craft::keymap::Chord>; Self::ALL.len()] {
         Self::ALL.map(|action| map.bindings(&CommandRef::new(action.binding().id)).iter().map(|binding| binding.trigger.chord).collect())
-    }
-
-    pub(super) fn held(self, key: craft::keymap::Chord, input: &egui::InputState, platform: Platform, layout: &craft::keymap::Layout) -> bool {
-        let mut mods = craft::keymap::Mods::from_egui(&input.modifiers, platform);
-        let expected = key.mods.effective(platform);
-        // Shift can snap the stencil or the stroke being continued
-        if matches!(self, Self::Stencil | Self::IgnoreStencil | Self::Resume) && !expected.shift {
-            mods.shift = false;
-        }
-        input
-            .keys_down
-            .iter()
-            .filter_map(|key| craft::keymap::Key::from_egui(*key))
-            .any(|typed| layout.matches(&key, &craft::keymap::KeyInput::new(mods).with_typed(typed), platform))
     }
 }

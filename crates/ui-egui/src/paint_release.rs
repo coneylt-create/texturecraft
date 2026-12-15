@@ -424,7 +424,7 @@ impl TextureCraftApp {
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-#[path = "../tests/ui_snapshots/dropped_path.rs"]
+#[path = "../tests/it/modal_dialogs/dropped_path.rs"]
 mod dropped_path;
 
 #[cfg(test)]

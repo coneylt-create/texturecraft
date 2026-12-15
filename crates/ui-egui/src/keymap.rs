@@ -628,8 +628,13 @@ impl Bindings {
         active.stencil().then_some(active)
     }
 
-    pub(crate) fn holding(&self, hold: Hold, input: &egui::InputState) -> bool {
-        self.holds[hold as usize].iter().any(|key| hold.held(*key, input, self.map.platform(), &self.layout))
+    pub(crate) fn platform(&self) -> Platform {
+        self.map.platform()
+    }
+
+    /// The chords bound to `hold`; the tool host says which of them are down.
+    pub(crate) fn hold_chords(&self, hold: Hold) -> &[Chord] {
+        &self.holds[hold as usize]
     }
 
     /// Refresh browser capture from the same bindings the runtime runs.
@@ -1084,15 +1089,6 @@ mod tests {
 
     fn press_at(key: Key, physical: Key, modifiers: Modifiers) -> Event {
         Event::Key { key, physical_key: Some(physical), pressed: true, repeat: false, modifiers }
-    }
-
-    #[test]
-    fn held_layer_pick_matches_the_shifted_symbol_it_records() {
-        let keys = bindings_for(&Keymap::from([("ui.pickLayer".into(), "Colon".into())]));
-        let mut input = egui::InputState::default();
-        input.modifiers = Modifiers::SHIFT;
-        input.keys_down.insert(Key::Colon);
-        assert!(keys.holding(Hold::PickLayer, &input));
     }
 
     #[test]

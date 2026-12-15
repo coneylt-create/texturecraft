@@ -54,6 +54,10 @@ impl Bindings {
                             None
                         } else if let Some((_, id)) = self.commands.iter().find(|(key, _)| single && (*key == chord || *key == raw)) {
                             routing.commands.push((index, *id));
+                            // A field editing text ends its edit before the command runs
+                            if crate::framework::widget_has_keyboard(ctx) {
+                                craft::ui::runtime::focus::release_keyboard(ctx);
+                            }
                             Some(Route::Consume)
                         } else {
                             // Unrelated held keys still allow a click with its original modifiers

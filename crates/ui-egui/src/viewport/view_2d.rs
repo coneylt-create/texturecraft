@@ -111,6 +111,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, sync: &mut PendingSyn
 
                     // After the marks, so their parts take a press first and the tool paints over them
                     if let Some(pass) = tool_pass(&body.env) {
+                        app.uv_canvas = Some(pass.id);
                         let host = ToolHost::new().stand_in(StandInKey::Alt, &mut chords);
                         let hosted = host.run(ui, &pass, &mut ViewportTool::new(app, ToolTarget::Uv));
                         // The clone source hold with the Clone tool picks the clone source, so its right click is not the popup's

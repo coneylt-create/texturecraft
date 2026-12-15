@@ -513,6 +513,8 @@ pub struct TextureCraftApp {
     pub(crate) scene_space: Option<craft::ui::canvas::CanvasSpace>,
     /// The 3D view canvas's id, for the gizmo host's press checks (L-146 #48).
     pub(crate) scene_canvas: Option<egui::Id>,
+    /// The 2D view canvas's id: with `scene_canvas`, the views a mouse button bound to a command acts on.
+    pub(crate) uv_canvas: Option<egui::Id>,
     /// The one eyedropper pick: on the model, or outside the app on the screen.
     pub screen_pick: craft::color_ui::ui::ScreenPick,
     /// The space every colour picker's channel rows show and edit in.
@@ -598,7 +600,7 @@ pub struct TextureCraftApp {
     /// The resolved keymap and its key dispatcher.
     pub(crate) bindings: keymap::Bindings,
     #[cfg(any(target_os = "macos", test))]
-    native_menu: Option<craft_menu::NativeMenu>,
+    native_menu: Option<craft::menu::NativeMenu>,
     /// The shortcuts Settings > Shortcuts edits, resolved to show shared shortcuts.
     pub(crate) settings_bindings: keymap::Bindings,
 }
@@ -756,6 +758,7 @@ impl TextureCraftApp {
             decal_drop: None,
             scene_space: None,
             scene_canvas: None,
+            uv_canvas: None,
             screen_pick: craft::color_ui::ui::ScreenPick::new(),
             picker_space: Default::default(),
             picker_model: None,
@@ -1654,7 +1657,11 @@ impl eframe::App for TextureCraftApp {
         }
 
         // Queue mouse commands against the moves actually delivered, after replay
-        self.bindings.route_buttons(ctx, raw_input, self.ui.windows.editing_shortcuts(), self.session.project_id);
+        let blocked = self.ui.windows.editing_shortcuts() || craft::ui::runtime::overlay::any_open(ctx, craft::ui::runtime::overlay::OpenFilter::Keys);
+        let views = [self.scene_canvas, self.uv_canvas];
+        self.bindings.route_buttons(ctx, raw_input, blocked, |pos| {
+            craft::ui::runtime::pointer::press_winner_at(ctx, pos).is_some_and(|(id, _)| views.contains(&Some(id)))
+        });
     }
 
     /// The browser never tells eframe the page is closing, so save often there.
@@ -1727,13 +1734,6 @@ impl eframe::App for TextureCraftApp {
         shelf_updates::tick(self, ctx);
         if !self.paint_release.blocks_project_requests() {
             file_dialogs::run_file_dialog_answers(self);
-        }
-        web_files::poll(self);
-
-        // A previously queued drop may reach logic after a dialog has opened
-        if ctx.input(|input| !input.raw.dropped_files.is_empty()) {
-            let dropped = ctx.input(|input| input.raw.dropped_files.clone());
-            web_files::dropped_files(self, ctx, &dropped);
         }
         // `logic` runs before every pass of a frame: the bake is read in the first pass only, so each streamed map
         // reaches a painted frame before the next one replaces it
@@ -1849,29 +1849,39 @@ impl eframe::App for TextureCraftApp {
 
         self.ui.sync_mode_dock();
         let banner_shown = self.banner.is_some();
-        craft::ui::shell::AppShell::new(craft::ui::runtime::env::WindowKey::main())
-            .window_title(os_window::name())
-            .title_bar(|_| None, |ui, _cx, app: &mut TextureCraftApp| titlebar::show(app, ui))
-            .top(
-                craft::ui::shell::Slot::new("banner").visible(banner_shown),
-                |_| None,
-                |ui, _cx, app: &mut TextureCraftApp| {
-                    let Some(banner) = app.banner else { return };
-                    let shown = craft::ui::notices::Notice::new(craft::theme::variant::Tone::Info, banner.text())
-                        .layout(craft::ui::notices::NoticeLayout::Bar)
-                        .dismiss()
-                        .show(ui);
-                    if shown.dismissed {
-                        app.banner = None;
-                    }
-                },
-            )
-            .status(true, |_| None, toolbar::status_bar)
-            .body(|ui, cx, app: &mut TextureCraftApp| {
-                let chrome_hidden = cx.shell().is_some_and(|shell| shell.chrome_hidden());
-                docking::show(app, ui, chrome_hidden);
-            })
-            .show(ui, self);
+        // The window takes dropped files; Project Configuration holds it, and only images reach through
+        let policy = web_files::DropPolicy::of(self);
+        craft::ui::popover::DropVeil::new(i18n::tr("Drop files to open or import them"))
+            .under_modal(policy.under_modal())
+            .accepting(move |file| policy.takes(file))
+            .show_with_files(ui, |ui, files| {
+                craft::ui::shell::AppShell::new(craft::ui::runtime::env::WindowKey::main())
+                    .window_title(os_window::name())
+                    .title_bar(|_| None, |ui, _cx, app: &mut TextureCraftApp| titlebar::show(app, ui))
+                    .top(
+                        craft::ui::shell::Slot::new("banner").visible(banner_shown),
+                        |_| None,
+                        |ui, _cx, app: &mut TextureCraftApp| {
+                            let Some(banner) = app.banner else { return };
+                            let shown = craft::ui::notices::Notice::new(craft::theme::variant::Tone::Info, banner.text())
+                                .layout(craft::ui::notices::NoticeLayout::Bar)
+                                .dismiss()
+                                .show(ui);
+                            if shown.dismissed {
+                                app.banner = None;
+                            }
+                        },
+                    )
+                    .status(true, |_| None, toolbar::status_bar)
+                    .body(|ui, cx, app: &mut TextureCraftApp| {
+                        let chrome_hidden = cx.shell().is_some_and(|shell| shell.chrome_hidden());
+                        docking::show(app, ui, chrome_hidden);
+                    })
+                    .show(ui, &mut *self);
+                if let Some(files) = files {
+                    web_files::dropped_files(self, policy, files);
+                }
+            });
 
         let hovered_texture_set = self.next_hovered_texture_set.take();
         if self.hovered_texture_set != hovered_texture_set {
@@ -1881,7 +1891,6 @@ impl eframe::App for TextureCraftApp {
 
         windows::show(self, ui);
         notices::show(self, ui);
-        menus::after_edit(self, ui.ctx());
         #[cfg(any(target_os = "macos", test))]
         menus::native::sync(self, ui.ctx());
 

@@ -19,9 +19,10 @@ use craft::ui::runtime::commands::CommandInput;
 use craft::ui::runtime::env::{RootEnv, Scale};
 use craft::ui::runtime::frame::{FrameInput, FrameOutput};
 use craft::ui::runtime::keys::{Intent, with_window_intents};
-use craft::ui::runtime::windows::{WindowAction, WindowHost};
+use craft::ui::runtime::overlay::{self, OpenFilter};
 #[cfg(not(target_arch = "wasm32"))]
 use craft::ui::runtime::pen::PenSource;
+use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use craft::ui::shell::embed::{self, CloseDecision};
 use craft::window::policy::Decision;
 use craft::window::system::WindowSystem;
@@ -154,11 +155,6 @@ impl TextureCraftApp {
         FrameInput::new(root).commands(commands).host(Arc::clone(&self.framework_host))
     }
 
-    /// Whether a modal (a dialog the framework holds, or Settings) has the window's input.
-    fn modal_open(&self) -> bool {
-        self.framework_dialogs.shows_modal() || self.ui.windows.settings
-    }
-
     /// Continue a Quit that the Unsaved Changes dialog accepted: the close it asks for goes through [`Self::close_path`]
     /// as confirmed, whatever else is open.
     pub(crate) fn close_after_quit_prompt(&mut self, ctx: &egui::Context) {
@@ -173,7 +169,11 @@ impl TextureCraftApp {
         let confirmed_quit = self.confirmed_quit_project.take() == Some(self.session.project_id);
 
         embed::logic(ctx, || {
-            if (!confirmed_quit && self.modal_open()) || crate::windows::close_requested(self) { CloseDecision::Hold } else { CloseDecision::Close }
+            if (!confirmed_quit && overlay::any_open(ctx, OpenFilter::Modal)) || crate::windows::close_requested(self) {
+                CloseDecision::Hold
+            } else {
+                CloseDecision::Close
+            }
         });
     }
 }
