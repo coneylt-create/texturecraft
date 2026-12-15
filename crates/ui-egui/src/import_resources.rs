@@ -5,10 +5,10 @@
 //! The dialog's keys follow the framework: Escape closes it and Enter imports while the focus is inside
 //! it and no field takes the key.
 
-<<<<<<< HEAD
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use craft::behavior::{ColumnKey, ColumnWidth, Selection, keyed};
@@ -25,14 +25,6 @@ use craft::ui::pickers::Select;
 use craft::ui::sections::{DialogRole, FooterButton};
 use craft::ui::table::Table;
 use craft::ui::text::TextField;
-=======
-use std::collections::{BTreeSet, HashSet};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-use egui::text_edit::TextEditState;
-use egui::{Key, Modifiers};
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 use serde_json::json;
 
 use crate::TextureCraftApp;
@@ -42,7 +34,6 @@ use crate::state::{ImportResources, ImportRow, ResourceUsage};
 use crate::web_files::{IMAGE_EXTS, MATERIAL_EXTS};
 use crate::windows::MATERIALX_EXT;
 
-<<<<<<< HEAD
 const NAME: ColumnKey = ColumnKey::new("name");
 const PREFIX: ColumnKey = ColumnKey::new("prefix");
 const USAGE: ColumnKey = ColumnKey::new("usage");
@@ -65,40 +56,11 @@ enum RowEdit {
 
 /// Opens the dialog with an empty list (an open dialog stays as it is) and closes Project Configuration.
 pub(crate) fn open(app: &mut TextureCraftApp, ctx: &egui::Context) {
-    static NEXT_OPENING_ID: AtomicU64 = AtomicU64::new(1);
-
     app.framework_dialogs.cancel::<crate::project_config::ProjectConfigDialog>(ctx);
-    if app.ui.windows.import_resources.is_none() {
-        app.ui.windows.import_resources = Some(ImportResources {
-            project: app.session.project_id,
-            opening_id: NEXT_OPENING_ID.fetch_add(1, Ordering::Relaxed),
-            ..ImportResources::default()
-        });
-=======
-type PrefixEditors = egui::cache::FramePublisher<egui::Id, TextEditState>;
-
-/// Width of the window
-const WINDOW_WIDTH_POINTS: f32 = 640.0;
-/// Height of the file list
-const LIST_HEIGHT_POINTS: f32 = 300.0;
-// Initial space for the title, file controls, destination and footer
-const WINDOW_CHROME_HEIGHT_POINTS: f32 = 200.0;
-/// Width of a row's prefix field and usage dropdown
-const PREFIX_WIDTH_POINTS: f32 = 160.0;
-const USAGE_WIDTH_POINTS: f32 = 110.0;
-/// Width of the destination dropdown
-const TARGET_WIDTH_POINTS: f32 = 190.0;
-/// Keep space for the file name in a narrow row
-const MIN_NAME_WIDTH_POINTS: f32 = 40.0;
-const CONTROL_GAP_POINTS: f32 = 4.0;
-const SECTION_GAP_POINTS: f32 = 8.0;
-
-/// Opens the window with an empty list (an open window stays as it is)
-pub(crate) fn open(app: &mut TextureCraftApp) {
-    app.ui.windows.project_config = None;
     dialog_for_project(app);
 }
 
+/// The dialog of the open project: one opened for another project is replaced by an empty one.
 fn dialog_for_project(app: &mut TextureCraftApp) -> &mut ImportResources {
     static NEXT_OPENING_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -106,7 +68,6 @@ fn dialog_for_project(app: &mut TextureCraftApp) -> &mut ImportResources {
     let dialog = &mut app.ui.windows.import_resources;
     if dialog.as_ref().is_some_and(|window| window.project != project) {
         *dialog = None;
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     }
 
     dialog.get_or_insert_with(|| ImportResources { project, opening_id: NEXT_OPENING_ID.fetch_add(1, Ordering::Relaxed), ..ImportResources::default() })
@@ -121,7 +82,6 @@ pub(crate) fn queue_dropped_images(app: &mut TextureCraftApp, paths: Vec<PathBuf
     if !app.session.project_open {
         if !*rejection_announced {
             app.toast(tr("No project is open"), true);
-            app.announce_latest_toast();
             *rejection_announced = true;
         }
 
@@ -146,7 +106,6 @@ pub(crate) fn announce_drop_additions(app: &mut TextureCraftApp, queue_before_dr
     };
 
     app.toast(message, false);
-    app.announce_latest_toast();
 }
 
 fn add_paths(window: &mut ImportResources, paths: Vec<PathBuf>, usage: ResourceUsage) {
@@ -179,28 +138,6 @@ fn push_row(window: &mut ImportResources, path: PathBuf, usage: ResourceUsage) {
     window.next_row += 1;
 }
 
-<<<<<<< HEAD
-=======
-/// The keys of the open window: Escape closes it, Enter imports unless a text field or button had
-/// the keyboard. An open dropdown takes both first.
-pub(crate) fn keys_in(app: &mut TextureCraftApp, input: &mut egui::InputState, nothing_focused: bool, popup_open: bool) {
-    if popup_open || app.pbr_import.is_some() {
-        return;
-    }
-
-    let escape = input.consume_key(Modifiers::NONE, Key::Escape);
-    let enter = input.consume_key(Modifiers::NONE, Key::Enter);
-    if escape {
-        app.ui.windows.import_resources = None;
-    } else if enter
-        && nothing_focused
-        && let Some(window) = app.ui.windows.import_resources.as_mut()
-    {
-        window.confirm = true;
-    }
-}
-
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 fn extension_of(row: &ImportRow) -> Option<&str> {
     row.path.extension().and_then(|extension| extension.to_str())
 }
@@ -243,42 +180,13 @@ fn apply_usage(window: &mut ImportResources, id: u64, usage: ResourceUsage) {
     }
 }
 
-<<<<<<< HEAD
 /// Shows the dialog while it is open and runs what it asked for.
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
-=======
-fn show_prefix(ui: &mut egui::Ui, opening_id: u64, row: &mut ImportRow, material: bool) {
-    // Keep prefix focus with the row when the filter changes its position
-    let id = egui::Id::unique(("import_resource_prefix", opening_id, row.id));
-    if let Some(state) = ui.memory_mut(|memory| memory.caches.cache::<PrefixEditors>().get(&id).cloned()) {
-        state.store(ui.ctx(), id);
-    }
-
-    let prefix = ui.add_enabled(!material, |ui: &mut egui::Ui| {
-        let output = egui::TextEdit::singleline(&mut row.prefix).id(id).hint_text(tr("Optional prefix/path...")).desired_width(PREFIX_WIDTH_POINTS).show(ui);
-
-        // Keep cursor and undo state only while the prefix field is drawn
-        ui.memory_mut(|memory| {
-            memory.data.remove::<TextEditState>(id);
-            memory.caches.cache::<PrefixEditors>().set(id, output.state);
-        });
-        output.response.response
-    });
-
-    if material {
-        prefix.on_disabled_hover_text(tr("Materials keep their own name"));
-    } else {
-        prefix.on_hover_text(tr("Put in front of the resource's name. Characters other than letters, digits and _ . - become _"));
-    }
-}
-
-pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     // Let the active form finish before showing images queued by an external drop
-    if app.pbr_import.is_some() || app.ui.windows.project_config.is_some() {
+    if app.framework_dialogs.is_open::<crate::pbr_import::PbrImportDialog>() || app.framework_dialogs.is_open::<crate::project_config::ProjectConfigDialog>() {
         return;
     }
 
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     let Some(mut window) = app.ui.windows.import_resources.take() else { return };
 
     // Files chosen for another project cannot be imported here
@@ -301,7 +209,6 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let edits: RefCell<Vec<(u64, RowEdit)>> = RefCell::new(Vec::new());
     let (add, remove) = (Cell::new(false), Cell::new(false));
 
-<<<<<<< HEAD
     let picked = {
         let ImportResources { rows, selection, filter, .. } = &mut window;
         let rows: &[ImportRow] = rows;
@@ -340,17 +247,6 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                     Text::new(tr("Choose files and assign their roles")).show(ui);
                     add.set(Button::new(tr("Add resources")).show(ui).clicked());
                     remove.set(Button::new(tr("Remove selected resources")).enabled(has_selection).show(ui).clicked());
-=======
-    crate::windows::dialog(ctx, crate::windows::IMPORT_RESOURCES_DIALOG_ID, tr("Import Resources"), &mut open)
-        .configure(|window| window.default_size(egui::vec2(WINDOW_WIDTH_POINTS, LIST_HEIGHT_POINTS + WINDOW_CHROME_HEIGHT_POINTS)))
-        .show(ctx, |ui| {
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        cancel = ui.button(tr("Cancel")).clicked();
-                        import |= ui.add_enabled(app.session.project_open && !window.rows.is_empty(), primary_button(ui, tr("Import"))).clicked();
-                    });
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
                 });
                 Select::new(tr("Filter by usage"), Bind::bound(&mut *filter), &filter_entries).show(ui);
 
@@ -399,127 +295,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                         .layout(NoticeLayout::Inline)
                         .show(ui);
                 }
-<<<<<<< HEAD
                 let _ = Select::new(tr("Destination"), Bind::given(Destination::OpenProject), &destinations).show(ui);
-=======
-
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        egui::ComboBox::from_id_salt("import_target").width(TARGET_WIDTH_POINTS).selected_text(tr("Open project")).show_ui(ui, |ui| {
-                            if ui.selectable_label(true, tr("Open project")).clicked() {
-                                ui.close();
-                            }
-
-                            ui.add_enabled(false, egui::Button::selectable(false, tr("Asset library"))).on_disabled_hover_text(tr("Not available yet"));
-                        });
-                        ui.label(tr("Destination"));
-                    });
-                });
-                ui.add_space(SECTION_GAP_POINTS);
-                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(tr("Choose files and assign their roles"));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.add_enabled_ui(!window.selected.is_empty(), |ui| {
-                                remove = ui.button(tr("Remove selected resources")).clicked();
-                            });
-                            add = ui.button(tr("Add resources")).clicked();
-                        });
-                    });
-                    ui.add_space(CONTROL_GAP_POINTS);
-
-                    let all_label = trf("All files ({count})", &[("count", &window.rows.len())]);
-                    let filter_text = match window.filter {
-                        None => all_label.clone(),
-                        Some(usage) => {
-                            trf("{usage} ({count})", &[("usage", &usage.name()), ("count", &window.rows.iter().filter(|row| row.usage == usage).count())])
-                        }
-                    };
-                    egui::ComboBox::from_id_salt("import_filter").width(ui.available_width()).selected_text(filter_text).show_ui(ui, |ui| {
-                        if ui.selectable_label(window.filter.is_none(), &all_label).clicked() {
-                            window.filter = None;
-                        }
-
-                        // Only usages some row has, so the list is never empty by filter
-                        for usage in ResourceUsage::ALL {
-                            let count = window.rows.iter().filter(|row| row.usage == usage).count();
-                            if count > 0 && ui.selectable_label(window.filter == Some(usage), format!("{} ({count})", usage.name())).clicked() {
-                                window.filter = Some(usage);
-                            }
-                        }
-                    });
-                    ui.add_space(CONTROL_GAP_POINTS);
-
-                    let filter = window.filter;
-                    let visible = |row: &ImportRow| filter.is_none_or(|usage| row.usage == usage);
-                    let modifiers = ui.input(|i| i.modifiers);
-                    let mut clicked_row = None;
-                    let mut selected_usage = None;
-
-                    let list_height = ui.available_height().max(0.0);
-                    egui::ScrollArea::both().min_scrolled_width(0.0).min_scrolled_height(0.0).max_height(list_height).auto_shrink([false, false]).show(
-                        ui,
-                        |ui| {
-                            for row in window.rows.iter_mut().filter(|row| visible(row)) {
-                                let material = is_material(row);
-                                let selected = window.selected.contains(&row.id);
-
-                                ui.horizontal(|ui| {
-                                    let name_width = (ui.available_width() - PREFIX_WIDTH_POINTS - USAGE_WIDTH_POINTS - 2.0 * ui.spacing().item_spacing.x)
-                                        .max(MIN_NAME_WIDTH_POINTS);
-                                    let name =
-                                        ui.add_sized([name_width, ui.spacing().interact_size.y], egui::Button::selectable(selected, file_name(row)).truncate());
-                                    if name.on_hover_text(row.path.display().to_string()).clicked() {
-                                        clicked_row = Some(row.id);
-                                    }
-
-                                    show_prefix(ui, window.opening_id, row, material);
-
-                                    ui.add_enabled_ui(!material, |ui| {
-                                        egui::ComboBox::from_id_salt(("import_usage", row.id))
-                                            .width(USAGE_WIDTH_POINTS)
-                                            .selected_text(row.usage.name())
-                                            .show_ui(ui, |ui| {
-                                                for usage in ResourceUsage::ALL {
-                                                    let available = usage.available();
-                                                    let item = ui.add_enabled(available, egui::Button::selectable(row.usage == usage, usage.name()));
-                                                    if !available {
-                                                        item.on_disabled_hover_text(tr("Not available yet"));
-                                                    } else if item.clicked() {
-                                                        if selected && window.selected.len() > 1 {
-                                                            selected_usage = Some(usage);
-                                                        } else {
-                                                            row.usage = usage;
-                                                        }
-
-                                                        ui.close();
-                                                    }
-                                                }
-                                            });
-                                    })
-                                    .response
-                                    .on_disabled_hover_text(tr("Materials need no usage"));
-                                });
-                            }
-                        },
-                    );
-
-                    // Include selected rows hidden by the filter
-                    if let Some(usage) = selected_usage {
-                        for row in &mut window.rows {
-                            if window.selected.contains(&row.id) && !is_material(row) {
-                                row.usage = usage;
-                            }
-                        }
-                    }
-
-                    if let Some(id) = clicked_row {
-                        let visible: Vec<u64> =
-                            if modifiers.shift { window.rows.iter().filter(|row| visible(row)).map(|row| row.id).collect() } else { Vec::new() };
-                        click_row(&mut window, &visible, id, modifiers);
-                    }
-                });
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
             });
         shown.output.picked
     };

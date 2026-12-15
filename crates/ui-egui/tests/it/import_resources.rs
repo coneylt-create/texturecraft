@@ -12,10 +12,13 @@ use texturecraft_ui_egui::TextureCraftApp;
 
 use super::temp_dir::TempDir;
 
-#[path = "../ui_snapshots/dropped_path.rs"]
+#[path = "modal_dialogs/dropped_path.rs"]
 mod dropped_path;
 
 const TITLE: &str = "Import Resources";
+const PROJECT_CONFIG_TITLE: &str = "Project Configuration";
+/// A row's prefix field, named by its visible label.
+const PREFIX_FIELD: &str = "Prefix";
 
 fn app() -> Harness<'static, TextureCraftApp> {
     let session = Session::new_project("Test", texturecraft_engine::geom::primitives::cube(1.0), "builtin:cube", None, 128).unwrap();
@@ -84,6 +87,23 @@ fn combos<'h>(h: &'h Harness<'_, TextureCraftApp>, value: &'h str) -> impl Itera
 
 fn resources(h: &Harness<'_, TextureCraftApp>) -> Vec<String> {
     h.state().session.doc.resources.keys().cloned().collect()
+}
+
+/// The Project Configuration window opened from the menu, with `name` typed in its name field.
+fn configure_project_name(h: &mut Harness<'_, TextureCraftApp>, name: &str) {
+    let ctx = h.ctx.clone();
+    texturecraft_ui_egui::menus::invoke(h.state_mut(), &ctx, "ui.projectConfig");
+    h.run_steps(3);
+    assert!(project_config_is_open(h));
+    h.get_by_role_and_label(Role::TextInput, "Project name").focus();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.get_by_role_and_label(Role::TextInput, "Project name").type_text(name);
+    h.run_steps(2);
+}
+
+fn project_config_is_open(h: &Harness<'_, TextureCraftApp>) -> bool {
+    h.query_all_by_role_and_label(Role::Dialog, PROJECT_CONFIG_TITLE).next().is_some()
 }
 
 /// Pick `usage` in the dropdown of the `n`th row (the dropdowns show "undefined" until changed).
@@ -165,18 +185,17 @@ fn a_drop_announces_new_rows_once_without_moving_prefix_focus() {
     let mut h = app();
     invoke(&mut h);
     add(&mut h, std::slice::from_ref(&existing));
-    h.get_by_role_and_label(Role::TextInput, PREFIX_HINT).click();
+    h.get_by_role_and_label(Role::TextInput, PREFIX_FIELD).click();
     h.run_steps(2);
 
-    let prefix_focus = h.ctx.memory(|memory| memory.focused());
-    assert!(h.get_by_role_and_label(Role::TextInput, PREFIX_HINT).is_focused());
+    assert!(h.get_by_role_and_label(Role::TextInput, PREFIX_FIELD).is_focused());
 
     let files = [first.clone(), existing, dir.join("missing.tcmat"), second.clone(), first.clone()];
     h.input_mut().dropped_files = files.map(dropped_path::handle).into();
     h.run_steps(3);
 
     assert!(combos(&h, "All files (3)").next().is_some());
-    assert_eq!(h.ctx.memory(|memory| memory.focused()), prefix_focus);
+    assert!(h.get_by_role_and_label(Role::TextInput, PREFIX_FIELD).is_focused(), "the drop leaves the prefix field focused");
     let notice = h.query_by_label("Queued 2 files for import").expect("a queue status for the whole drop");
     assert_eq!(notice.accesskit_node().live(), egui::accesskit::Live::Polite);
     assert_eq!(h.query_all_by_label("Queued 2 files for import").count(), 1);
@@ -206,9 +225,9 @@ fn typing_edits_the_same_prefix_after_a_drop_clears_the_filter() {
     h.run_steps(3);
     assert!(h.query_by_label("first.png").is_none());
     assert!(h.query_by_label("second.png").is_some());
-    h.get_by_role_and_label(Role::TextInput, PREFIX_HINT).click();
+    h.get_by_role_and_label(Role::TextInput, PREFIX_FIELD).click();
     h.run_steps(2);
-    assert!(h.get_by_role_and_label(Role::TextInput, PREFIX_HINT).is_focused());
+    assert!(h.get_by_role_and_label(Role::TextInput, PREFIX_FIELD).is_focused());
 
     h.input_mut().dropped_files = vec![dropped_path::handle(new_image)];
     h.run_steps(3);
@@ -218,40 +237,6 @@ fn typing_edits_the_same_prefix_after_a_drop_clears_the_filter() {
     click(&mut h, "Import");
 
     assert_eq!(resources(&h), ["edited_second.png", "first.png", "new.png"]);
-}
-
-#[test]
-fn closing_import_resources_releases_prefix_editors() {
-    use egui::cache::{CacheTrait, FramePublisher};
-    use egui::text_edit::TextEditState;
-
-    let dir = TempDir::new("import-resources-prefix-editor-lifetime");
-    let image = png(&dir, "reference.png");
-    let mut h = app();
-    let mut editor_ids = Vec::new();
-    let mut live_counts = Vec::new();
-    let mut closed_counts = Vec::new();
-    let editor_count = |ctx: &egui::Context, ids: &[egui::Id]| {
-        let persisted = ids.iter().filter(|&&id| TextEditState::load(ctx, id).is_some()).count();
-        let cached = ctx.memory_mut(|memory| memory.caches.cache::<FramePublisher<egui::Id, TextEditState>>().len());
-        persisted + cached
-    };
-
-    for _ in 0..3 {
-        invoke(&mut h);
-        add(&mut h, std::slice::from_ref(&image));
-        h.get_by_role_and_label(Role::TextInput, PREFIX_HINT).click();
-        h.run_steps(2);
-        editor_ids.push(h.ctx.memory(|memory| memory.focused()).expect("a focused prefix editor"));
-        h.event(egui::Event::Text("prefix_".into()));
-        h.run_steps(2);
-        live_counts.push(editor_count(&h.ctx, &editor_ids));
-        click(&mut h, "Cancel");
-        closed_counts.push(editor_count(&h.ctx, &editor_ids));
-    }
-
-    println!("Live prefix editors after typing: {live_counts:?}; after closing: {closed_counts:?}");
-    assert!(closed_counts.iter().all(|&count| count == 0), "closed dialogs retain prefix editors: {closed_counts:?}");
 }
 
 #[test]
@@ -286,10 +271,7 @@ fn a_drop_preserves_pending_project_configuration() {
 
     let mut h = app();
     let project_id = h.state().session.project_id;
-    let ctx = h.ctx.clone();
-    texturecraft_ui_egui::menus::invoke(h.state_mut(), &ctx, "ui.projectConfig");
-    h.state_mut().ui.windows.project_config.as_mut().unwrap().draft_name = Some("Pending name".into());
-    h.run_steps(3);
+    configure_project_name(&mut h, "Pending name");
 
     h.hover_at(egui::pos2(800.0, 480.0));
     h.run_steps(1);
@@ -297,14 +279,14 @@ fn a_drop_preserves_pending_project_configuration() {
     h.input_mut().dropped_files = [replacement_path, png(&dir, "reference.png")].map(dropped_path::handle).into();
     h.run_steps(3);
 
-    assert_eq!(h.state().session.project_id, project_id);
-    assert_eq!(h.state().ui.windows.project_config.as_ref().unwrap().draft_name.as_deref(), Some("Pending name"));
-    assert!(!is_open(&h));
+    assert_eq!(h.state().session.project_id, project_id, "a project file does not reach through Project Configuration");
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Project name").value().as_deref(), Some("Pending name"));
+    assert!(!is_open(&h), "the queue waits behind Project Configuration");
 
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
 
-    assert!(h.state().ui.windows.project_config.is_none());
+    assert!(!project_config_is_open(&h));
     assert!(is_open(&h));
     assert!(h.query_by_label("reference.png").is_some());
     assert!(resources(&h).is_empty());
@@ -314,10 +296,8 @@ fn a_drop_preserves_pending_project_configuration() {
 fn enter_applies_project_configuration_without_importing_queued_images() {
     let dir = TempDir::new("import-resources-config-enter");
     let mut h = app();
-    let ctx = h.ctx.clone();
-    texturecraft_ui_egui::menus::invoke(h.state_mut(), &ctx, "ui.projectConfig");
     let project_name = "Renamed project";
-    h.state_mut().ui.windows.project_config.as_mut().unwrap().draft_name = Some(project_name.into());
+    configure_project_name(&mut h, project_name);
     h.input_mut().dropped_files = vec![dropped_path::handle(png(&dir, "reference.png"))];
     h.run_steps(3);
 
@@ -325,7 +305,7 @@ fn enter_applies_project_configuration_without_importing_queued_images() {
     h.run_steps(3);
 
     assert_eq!(h.state().session.doc.project.name, project_name);
-    assert!(h.state().ui.windows.project_config.is_none());
+    assert!(!project_config_is_open(&h));
     assert!(is_open(&h));
     assert!(h.query_by_label("reference.png").is_some());
     assert!(resources(&h).is_empty());
