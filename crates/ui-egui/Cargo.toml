@@ -44,28 +44,8 @@ texturecraft-automation = { workspace = true }
 # Compare filesystem identities on native platforms without Unix device and inode metadata
 same-file = "1"
 
-<<<<<<< HEAD
 # build.rs: the catalogs and craft-fonts faces; the interface faces lose their Private Use Area, where the icon
 # font draws (the versions craft-libs' craft-fonts-build subsets with).
-=======
-[target.'cfg(target_os = "macos")'.dependencies]
-craft-menu = { workspace = true }
-
-# An eyedropper click outside the window (screen_pick): a low-level mouse hook and the eyedropper as the system pointer
-# (winsafe, MIT) and one desktop pixel through GDI (xcap, Apache-2.0).
-[target.'cfg(windows)'.dependencies]
-winsafe = { version = "0.0.29", default-features = false, features = ["gdi", "user"] }
-xcap = { version = "0.9", default-features = false }
-
-# The same on X11 (a pointer grab with the eyedropper pointer and one root-window pixel; x11rb, MIT OR Apache-2.0) and on Wayland (the desktop's colour
-# picker portal; zbus, MIT).
-[target.'cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))'.dependencies]
-x11rb = { version = "0.13", features = ["render"] }
-zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
-
-# build.rs: the interface faces lose their Private Use Area, where the icon font draws (the
-# versions craft-libs' craft-fonts-build subsets with).
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 [build-dependencies]
 craft-fonts-build = { workspace = true, features = ["subset"] }
 craft-i18n-build = { workspace = true }
@@ -88,14 +68,7 @@ texturecraft-render = { workspace = true, features = ["test-support"] }
 zip = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-<<<<<<< HEAD
 craft = { workspace = true, features = ["usd"] }
-=======
-# The macOS menu layout can be checked without AppKit.
-craft-menu = { workspace = true }
-craft-usd.workspace = true
-# winit needs a window system on Linux, so the crate's own tests build with X11.
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 eframe = { workspace = true, features = ["x11"] }
 # Offscreen pictures of the whole window.
 egui_kittest = { version = "0.37", features = ["wgpu", "eframe"] }

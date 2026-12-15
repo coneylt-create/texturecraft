@@ -170,11 +170,6 @@ fn initial_session(args: &Args) -> Session {
 }
 
 fn icon() -> Option<egui::IconData> {
-<<<<<<< HEAD
-    let png = if build_flavor::COMPILED == build_flavor::BuildFlavor::NightlyV1 { NIGHTLY_ICON_PNG } else { ICON_PNG };
-    let img = craft::image_codecs::decode(png).ok()?;
-    Some(egui::IconData { rgba: img.to_rgba8(), width: img.width(), height: img.height() })
-=======
     let macos = cfg!(target_os = "macos");
     let executable = if macos { std::env::current_exe().ok() } else { None };
     window_icon(macos, executable.as_deref(), build_flavor::COMPILED == build_flavor::BuildFlavor::NightlyV1)
@@ -187,7 +182,7 @@ fn window_icon(macos: bool, executable: Option<&std::path::Path>, nightly: bool)
     }
 
     let bytes = if nightly { NIGHTLY_ICON_PNG } else { ICON_PNG };
-    let image = craft_image_codecs::decode(bytes).ok()?;
+    let image = craft::image_codecs::decode(bytes).ok()?;
     let tile = image::RgbaImage::from_raw(image.width(), image.height(), image.to_rgba8())?;
     let image = if macos {
         // Match the 824/1024 tile in packaging/icons.sh for standalone launches
@@ -209,7 +204,6 @@ fn in_app_bundle(executable: &std::path::Path) -> bool {
     let Some(directory) = executable.parent() else { return false };
     directory.ends_with("Contents/MacOS")
         && directory.ancestors().nth(2).and_then(std::path::Path::extension).is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 }
 
 /// Windows shows a window's big icon (`ICON_BIG`) in the taskbar and Alt+Tab; eframe sets only the
@@ -269,13 +263,9 @@ struct Shell {
     /// `eframe::run_native` returns, so the Nightly session record is finished here, not there.
     exit_hook: Option<Box<dyn FnOnce()>>,
     /// The pen reader for the main window (craft-tablet); `None` without a window.
-<<<<<<< HEAD
     tablet: Option<craft::tablet::egui::Tablet>,
-=======
-    tablet: Option<craft_tablet::egui::Tablet>,
     #[cfg(windows)]
     pen_contacts: texturecraft_ui_egui::framework::PenContacts,
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     /// The options a restart after a driver reset starts with ([`launch_options`])
     restart_options: Vec<OsString>,
     restart_host: Box<dyn gpu_restart::RestartHost>,
@@ -339,13 +329,10 @@ impl eframe::App for Shell {
     }
 
     fn on_exit(&mut self) {
-<<<<<<< HEAD
         // The app's background jobs stop before the cooks they may be waiting on
         self.app.end_jobs();
-=======
         // A normal quit: what this run autosaved needs no recovery
         self.app.finish_session();
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
 
         // MaterialCraft cooks must not outlive the desktop process
         texturecraft_engine::link_cmds::stop_running_cooks();
@@ -670,34 +657,20 @@ fn main() {
                 set_taskbar_icon(w);
             }
 
-<<<<<<< HEAD
-            // winit's Quit ends the process without asking; this menu's asks like the close button
-            #[cfg(target_os = "macos")]
-            if let Err(e) = craft::menu::mac::install_app_menu(&cc.egui_ctx, window_name) {
-                log::warn!("the app menu could not be installed: {e}");
-            }
-
-=======
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
             texturecraft_ui_egui::framework::install(&cc.egui_ctx, frame_decision, backend)?;
             TextureCraftApp::configure_shader_cache(build_flavor::BUILT_VERSION);
             let mut app = TextureCraftApp::new(cc, session);
             app.title_bar = title_bar;
             app.set_startup_update_check(checks_for_updates_at_start(control));
-<<<<<<< HEAD
-            if let Some(port) = control
-                && let Some((requests, listening)) = start_control_server(port, &cc.egui_ctx)
-            {
-                app.control = Some(craft::automation::ControlChannel::new(requests));
-                app.control_server = Some(listening);
-                app.control_confined = confined;
-=======
             if let Some(port) = control {
-                app.control = Some(control_server::start(port, cc.egui_ctx.clone(), confined));
+                if let Some((requests, listening)) = start_control_server(port, &cc.egui_ctx) {
+                    app.control = Some(craft::automation::ControlChannel::new(requests));
+                    app.control_server = Some(listening);
+                    app.control_confined = confined;
+                }
             } else {
                 // A scripted run gets no recovery dialog over its window
                 app.watch_sessions();
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
             }
             if let Some(dir) = agents_dir {
                 app.agents = Some(agents(&cc.egui_ctx, dir, control));
@@ -706,14 +679,9 @@ fn main() {
                 app.banner = Some(if previous_nightly_unclean { Banner::NightlyUnclean } else { Banner::NightlyHealth });
                 notice_shown_in_window.store(previous_nightly_unclean, std::sync::atomic::Ordering::Relaxed);
             }
-<<<<<<< HEAD
             let tablet = craft::tablet::egui::Tablet::start(&cc.egui_ctx, cc.winit_window().cloned(), craft::tablet::egui::Options::new("texturecraft"));
-            Ok(Box::new(Shell { app, exit_hook: Some(Box::new(finish_at_exit)), tablet: Some(tablet), restart_options, restart_host }))
-=======
-            let tablet = craft_tablet::egui::Tablet::start(&cc.egui_ctx, cc.winit_window().cloned(), craft_tablet::egui::Options::new("texturecraft"));
             Ok(Box::new(Shell {
                 app,
-                window_frame: frame_guard,
                 exit_hook: Some(Box::new(finish_at_exit)),
                 tablet: Some(tablet),
                 #[cfg(windows)]
@@ -721,7 +689,6 @@ fn main() {
                 restart_options,
                 restart_host,
             }))
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
         }),
     );
 

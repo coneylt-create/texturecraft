@@ -732,17 +732,13 @@ impl Session {
         let caches = doc.project.texture_sets.iter().map(|texture_set| SetCache::new(&mesh, texture_set)).collect::<Result<_>>()?;
         let selected = doc.project.texture_sets.iter().enumerate().filter_map(|(index, texture_set)| texture_set.stack.last().map(|id| (index, *id))).collect();
 
-<<<<<<< HEAD
         let mut session = Session {
             mesh_sizes: Vec::new(),
             symmetry_cuts: Default::default(),
             symmetry_cut_inputs: None,
             path_samples: BTreeMap::new(),
             path_samples_mesh: None,
-=======
-        Ok(Session {
             orm_export_device: None,
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
             brush_device: None,
             depth_device: None,
             composite_device: None,
@@ -808,7 +804,8 @@ impl Session {
             templates: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             template_files: Default::default(),
-<<<<<<< HEAD
+            #[cfg(not(target_arch = "wasm32"))]
+            autosave_dir: None,
         };
         session.refresh_mesh_derived();
         Ok(session)
@@ -857,11 +854,6 @@ impl Session {
             if inputs.2[axis] { Arc::new(crate::symmetry_cut_lines::cut_lines(&self.mesh, axis, origin[axis])) } else { Default::default() }
         });
         self.symmetry_cut_inputs = Some(inputs);
-=======
-            #[cfg(not(target_arch = "wasm32"))]
-            autosave_dir: None,
-        })
->>>>>>> 8d5f47c709968382cc99a07f168f26ec5fb6a6a9
     }
 
     /// The empty state: no project is open. Holds a tiny placeholder document that the UI never
