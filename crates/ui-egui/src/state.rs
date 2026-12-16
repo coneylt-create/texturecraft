@@ -214,9 +214,9 @@ impl Default for BakeCardSections {
 }
 
 impl Windows {
-    /// Both the settings dialog and the standalone editor own the keyboard between recordings.
+    /// The settings dialog owns the keyboard between recordings: the shortcuts editor is one of its pages.
     pub(crate) fn editing_shortcuts(&self) -> bool {
-        self.settings || self.shortcuts
+        self.settings
     }
 }
 
