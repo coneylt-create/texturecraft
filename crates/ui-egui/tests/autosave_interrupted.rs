@@ -80,7 +80,7 @@ fn an_interrupted_runs_copies_are_offered_until_answered() {
     first.key_press(egui::Key::Escape);
     first.run_steps(3);
     assert!(!offers(&first, "kept"), "Escape closes the dialog");
-    assert!(!first.state().ui.hide_ui, "and does not run the command bound to it");
+    assert!(!craft::ui::shell::chrome_state(&first.ctx, egui::ViewportId::ROOT).chrome_hidden, "and does not run the command bound to it");
     first.state_mut().finish_session();
     drop(first);
 
@@ -121,7 +121,13 @@ fn an_interrupted_runs_copies_are_offered_until_answered() {
     press(&mut second, "Recover kept");
     second.run_steps(2);
 
-    let failure = &second.state().toasts.iter().rev().find(|toast| toast.error).unwrap().text;
+    // The notice center's newest failure card: its title holds the posted text
+    let failure = &craft::ui::runtime::toast::snapshot(&second.ctx)
+        .into_iter()
+        .rev()
+        .find(|(_, card)| card.toast.tone == craft::theme::variant::Tone::Bad)
+        .map(|(_, card)| card.toast.title.as_ref().unwrap_or(&card.toast.message).as_str().to_owned())
+        .unwrap();
     assert!(second.query_all_by_label(failure).any(|node| node.accesskit_node().live() == egui::accesskit::Live::Polite), "announce the open error");
     assert!(second.get_by_label("Recover kept").is_focused(), "return focus to the copy that failed");
     assert!(!second.state().session.project_open && kept.exists());
