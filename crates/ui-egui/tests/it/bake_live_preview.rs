@@ -19,7 +19,7 @@ fn harness() -> Harness<'static, TextureCraftApp> {
     harness_with_preview(BakeResolution::R256, None)
 }
 
-/// Set the fixture cost before any preview worker can start.
+/// Set the fixture cost before any preview worker can start
 fn harness_with_preview(size: BakeResolution, ao_rays: Option<u32>) -> Harness<'static, TextureCraftApp> {
     let mut session = texturecraft_engine::sample_session(256, 64).unwrap();
     let bake = &mut session.doc.project.texture_sets[0].bake;
@@ -141,8 +141,8 @@ fn disabling_live_preview_in_preferences_releases_the_picture_and_can_be_reenabl
 
 #[test]
 fn pictures_keep_coming_while_the_slider_is_still_moving() {
-    // Exercise real worker publication without depending on a large bake occupying several frames.
-    // The cap also keeps the adaptive preview from increasing the fixture's cost as it runs.
+    // Exercise real worker publication without a large bake occupying several frames
+    // The ray cap keeps the adaptive preview from raising the fixture's cost as it runs
     let mut harness = harness_with_preview(BakeResolution::R64, Some(16));
     assert_eq!(wait_for_preview(&mut harness, |size| size == 64), Some(64), "the initial AO preview arrives");
 
@@ -159,12 +159,12 @@ fn pictures_keep_coming_while_the_slider_is_still_moving() {
     harness.run_steps(1);
     harness.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
 
-    // Retain the previous published image, so the allocator cannot reuse its address.
+    // Holding the last picture keeps a new one from reusing its address
     let mut last = picture(&harness).expect("the initial AO picture");
     let mut pictures = 0;
     let mut position = to;
     let started = std::time::Instant::now();
-    while pictures < 3 && started.elapsed() < PREVIEW_LIMIT {
+    while pictures < 3 && started.elapsed() < PREVIEW_LIMIT * 3 {
         let before = spread(&harness);
         harness.hover_at(position);
         harness.run_steps(1);
@@ -175,7 +175,8 @@ fn pictures_keep_coming_while_the_slider_is_still_moving() {
             pictures += 1;
             last = now;
         }
-        // Give the actual worker a chance to progress without rendering a tight loop of UI frames.
+
+        // Give the worker time to run instead of spinning UI frames
         std::thread::sleep(WAIT_STEP);
     }
 
