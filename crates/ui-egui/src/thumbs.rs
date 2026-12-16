@@ -81,7 +81,12 @@ pub(crate) struct AppThumbKey {
     picture: AppPicture,
     /// The generator effect a generator preview belongs to: its picture goes with the effect and with the project.
     effect: Option<u64>,
+    /// How urgently its picture is asked for: a tile's rendering, or more for the hover tip, which the user waits on
+    priority: Priority,
 }
+
+/// How much more urgent the hover preview is than a tile's picture
+const HOVER_PRIORITY_BOOST: u32 = 50;
 
 impl PartialEq for AppThumbKey {
     fn eq(&self, other: &Self) -> bool {
@@ -105,7 +110,7 @@ impl MemoProps for AppThumbKey {
 
 impl AppThumbKey {
     fn new(id: String, picture: AppPicture) -> Self {
-        AppThumbKey { id: id.into(), picture, effect: None }
+        AppThumbKey { id: id.into(), picture, effect: None, priority: Priority::VISIBLE }
     }
 
     /// The tile picture of a shelf or picker asset.
@@ -117,7 +122,10 @@ impl AppThumbKey {
     // PLAN: not in as.A9; a store keeps one picture per key, so the hover tip (assets-w4) needs a key apart from the
     // tile's, or the tile and the tip would replace each other's picture every frame
     pub(crate) fn hover(preview: ShelfPreview) -> Self {
-        AppThumbKey::new(format!("hover:{}", preview.id()), AppPicture::Shelf(preview))
+        AppThumbKey {
+            priority: Priority(Priority::VISIBLE.0 + HOVER_PRIORITY_BOOST),
+            ..AppThumbKey::new(format!("hover:{}", preview.id()), AppPicture::Shelf(preview))
+        }
     }
 
     /// The preview of generator `effect` as set (`preview` a [`ShelfPreview::GeneratorSet`] or
@@ -648,7 +656,7 @@ impl Thumbs {
             _ => None,
         };
         let store = self.store(&key);
-        let picture = Picture::rendered(label, key, store, &*self.source);
+        let picture = Picture::rendered(label, key.clone(), store, &*self.source).priority(key.priority);
         match aspect {
             Some(aspect) => picture.aspect(aspect),
             None => picture,
