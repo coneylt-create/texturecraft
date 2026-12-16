@@ -180,7 +180,7 @@ fn the_uv_zoom_button_follows_the_horizontal_axis() {
 fn zoom_tip(harness: &Harness<'_, TextureCraftApp>) -> String {
     harness
         .query_all_by(|node| node.role() == Role::Button && node.label().is_some_and(|label| label.starts_with("Zoom:")))
-        .filter_map(|node| node.label().map(|label| label.to_string()))
+        .filter_map(|node| node.accesskit_node().label().map(|label| label.to_string()))
         .next()
         .unwrap_or_default()
 }

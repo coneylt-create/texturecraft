@@ -215,14 +215,14 @@ fn a_file_drop_cannot_replace_a_project_while_configuration_holds_its_draft() {
     h.get_by_role_and_label(Role::TextInput, "Project name").type_text("Keep this draft");
     h.run_steps(2);
     assert!(!h.state().session.modified, "the dialog has a draft on a clean project");
-    assert_eq!(h.state().ui.windows.project_config.as_ref().unwrap().draft_name.as_deref(), Some("Keep this draft"));
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Project name").accesskit_node().value().as_deref(), Some("Keep this draft"));
     let original = h.state().session.project_id;
 
     h.input_mut().dropped_files.push(dropped.clone());
     h.run_steps(2);
 
     assert_eq!(h.state().session.project_id, original, "the drop cannot replace the project behind the dialog");
-    assert_eq!(h.state().ui.windows.project_config.as_ref().unwrap().draft_name.as_deref(), Some("Keep this draft"));
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Project name").accesskit_node().value().as_deref(), Some("Keep this draft"));
 
     h.get_by_role_and_label(Role::Button, "Cancel").click();
     h.run_steps(3);
