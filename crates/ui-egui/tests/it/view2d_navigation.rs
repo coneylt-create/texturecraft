@@ -428,6 +428,6 @@ fn a_saved_plain_click_command_cannot_take_painting_away() {
 
     drag(&mut harness, PointerButton::Primary, Modifiers::NONE, start(view), vec2(35.0, 16.0));
 
-    assert!(!harness.state().ui.hide_ui);
+    assert!(!craft::ui::shell::chrome_state(&harness.ctx, egui::ViewportId::ROOT).chrome_hidden);
     assert_ne!(painted(&harness), before);
 }

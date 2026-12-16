@@ -65,7 +65,10 @@ fn cut_removes_label_text_and_keeps_the_layer() {
     h.run_steps(3);
 
     assert_eq!(name(&h, layer), original);
-    assert!(h.state().ui.rename.as_ref().unwrap().1.is_empty());
+    let row = super::layer_row(&h, &original).rect();
+    let mut emptied = h.query_all_by(|n| n.role() == Role::TextInput && !n.is_hidden() && n.value().is_none_or(|text| text.is_empty()));
+    assert!(emptied.any(|n| row.contains(n.rect().center())), "the editor stays open on the row with its text cut");
+    assert!(!editor_open(&h, "New label"));
 }
 
 #[test]
