@@ -5,7 +5,7 @@
 // PLAN: `mod shortcuts_page;` in settings_window.rs and the `PreferencesModel` calls (`custom_page` → `show`, `nested`, `nested_open`) are chrome-w10's, as is the draft's `shortcuts: Option<DialogState>` field; `craft-menu` joins ui-egui's Cargo.toml dependencies with them.
 
 use craft::keymap::{CommandDef, Trigger};
-use craft::menu::shortcuts::{ConflictMode, DialogState, FixedRow, Options, Outcome, ShortcutsDialog};
+use craft::menu::shortcuts::{ClickCells, ConflictMode, DialogState, FixedRow, Options, Outcome, ShortcutsDialog};
 use craft::ui::buttons::Button;
 use craft::ui::contract::Show as _;
 
@@ -61,25 +61,25 @@ pub(crate) fn open_on(draft: &mut SettingsDraft) {
     }
 }
 
-/// TextureCraft's dialog: the most alternatives per command the framework keeps, a recorded key that
-/// another command holds asks first, a key kept for a function to come is refused, and the keys the
-/// views read from code are listed as fixed rows.
+/// TextureCraft's dialog: the most alternatives per command the framework keeps, keys and mouse clicks edited in
+/// their own columns, a recorded shortcut that another command holds is taken from it (as production does), a key
+/// kept for a function to come is refused, and the gestures the views read from code are listed as fixed rows.
 fn options(keymap: &keymap::Keymap, platform: craft::keymap::Platform) -> Options {
     Options::default().with(|o| {
         o.title = Some(tr("Keyboard Shortcuts").to_owned());
-        o.conflicts = ConflictMode::Ask;
+        o.conflicts = ConflictMode::Steal;
+        o.clicks = ClickCells::Column;
         o.fixed = fixed_rows(keymap, platform);
-        o.accept = Some(Box::new(|_: &CommandDef, binding: &craft::keymap::Binding| match keymap::reserved_by(binding.trigger.chord) {
+        o.accept = Some(Box::new(|_: &CommandDef, binding: &craft::keymap::Binding| match binding.trigger.chord().and_then(keymap::reserved_by) {
             Some(row) => Err(trf("Reserved for {action}", &[("action", &tr(row.label))])),
             None => Ok(()),
         }));
     })
 }
 
-/// The rows the dialog lists without editing them: the mouse gestures and hold keys of the views as
-/// `keymap` sets them, and the reference's rows TextureCraft has no function for. A row on a key carries
-/// its chord, so a command bound to the same key is pointed out. The hold keys are also rows of their
-/// own that the dialog edits; the mouse buttons are not editable here.
+/// The rows the dialog lists without editing them: the gestures of the views that are not clicks (the wheel, the
+/// hold keys' combinations, the path tool), and the reference's rows TextureCraft has no function for. A row on a key
+/// carries its chord, so a command bound to the same key is pointed out.
 fn fixed_rows(keymap: &keymap::Keymap, platform: craft::keymap::Platform) -> Vec<FixedRow> {
     let keyed = |group: &str, label: &str, keys: &str| {
         let row = FixedRow::new(tr(group), tr(label), keys);
@@ -89,8 +89,7 @@ fn fixed_rows(keymap: &keymap::Keymap, platform: craft::keymap::Platform) -> Vec
         }
     };
 
-    // Mouse buttons share their names with the arrow keys, so these rows carry no chord
-    let gestures = keymap::gestures(keymap, platform).into_iter().map(|(gesture, what)| FixedRow::new(tr("Viewport and brush (fixed)"), what, gesture));
+    let gestures = keymap::fixed_gestures(keymap, platform).into_iter().map(|(gesture, what)| FixedRow::new(tr("Viewport and brush (fixed)"), what, gesture));
     let unavailable = keymap::REFERENCE_ACTIONS.iter().chain(keymap::NOT_AVAILABLE_ACTIONS.iter().map(|(_, row)| row));
     let unavailable = unavailable.map(|row| keyed(row.group, row.label, row.default.unwrap_or("")));
 

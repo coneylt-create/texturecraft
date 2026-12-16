@@ -1,15 +1,14 @@
 //! Retain the logical button through release, including outside the original viewport, and queue the commands bound
 //! to mouse buttons in input order.
 
-use super::{Bindings, Mouse, button::Button, route::Route};
-use craft::keymap::Mods;
-use egui::PointerButton::{Primary, Secondary};
+use super::{Bindings, Mouse, bindings, button::from_egui, route::Route};
+use craft::keymap::{Active, Button, Click, Key, Lookup, Mods};
 use egui::{Context, Event, Pos2, RawInput};
 
 #[derive(Default)]
 pub(super) struct Routing {
     pressed: [Option<Route>; 3],
-    pub active: Option<(Mouse, Button)>,
+    pub active: Option<(Mouse, Click)>,
     /// The commands of this frame's bound clicks, with the place of each click among the frame's events.
     commands: Vec<(usize, &'static str)>,
 }
@@ -22,6 +21,7 @@ impl Bindings {
     pub(crate) fn route_buttons(&mut self, ctx: &Context, input: &mut RawInput, blocked: bool, over_view: impl Fn(Pos2) -> bool) {
         let platform = craft::keymap::egui::platform(ctx);
         let routing = &mut self.routing;
+        let (map, layout, mouse) = (&self.map, &self.layout, &self.mouse);
         routing.commands.clear();
         if routing.pressed.iter().all(Option::is_none) {
             routing.active = None;
@@ -45,15 +45,22 @@ impl Bindings {
                         slot.take()
                     } else {
                         // Native integrations report modifiers as both held keys and modifier flags
-                        let mut keys = held.iter().copied().filter(|key| craft::keymap::Key::from_egui(*key).is_some());
-                        let raw = Button { button: *button, mods: Mods::from_egui(modifiers, platform), key: keys.next() };
+                        let mut keys = held.iter().copied().filter_map(Key::from_egui);
+                        let key = keys.next();
                         let single = keys.next().is_none();
-                        let chord = raw.normalized(&self.layout);
+                        let click = Click { mods: Mods::from_egui(modifiers, platform), key, button: from_egui(*button) };
+                        let paints = click.is_plain() && click.button == Button::Primary;
+                        let hit = |click: Click| match map.lookup_click(layout, click, &Active::NONE) {
+                            Lookup::Run(command) => Some(command.id),
+                            _ => None,
+                        };
 
                         let route = if blocked || !over_view(*pos) {
                             None
-                        } else if let Some((_, id)) = self.commands.iter().find(|(key, _)| single && (*key == chord || *key == raw)) {
-                            routing.commands.push((index, *id));
+                        } else if let Some(id) = single.then(|| hit(click)).flatten().filter(|id| Mouse::of(id).is_none() && !paints) {
+                            if let Some(binding) = bindings().iter().find(|binding| binding.id == id) {
+                                routing.commands.push((index, binding.id));
+                            }
                             // A field editing text ends its edit before the command runs
                             if crate::framework::widget_has_keyboard(ctx) {
                                 craft::ui::runtime::focus::release_keyboard(ctx);
@@ -61,17 +68,23 @@ impl Bindings {
                             Some(Route::Consume)
                         } else {
                             // Unrelated held keys still allow a click with its original modifiers
-                            let find =
-                                |button| Mouse::ALL.into_iter().find(|action| self.mouse[*action as usize].contains(&button)).map(|action| (action, button));
-                            routing.active = if raw.key.is_none() {
-                                find(raw)
-                            } else {
-                                let exact = if single { find(chord).or_else(|| if chord != raw { find(raw) } else { None }) } else { None };
-                                exact.or_else(|| find(Button { key: None, ..raw }))
+                            let gesture = |click: Click| {
+                                hit(click)
+                                    .and_then(|id| Mouse::of(&id))
+                                    .or_else(|| (paints && click.key.is_none() && mouse[Mouse::Tool as usize].contains(&click)).then_some(Mouse::Tool))
                             };
+                            let action = match (click.key, single) {
+                                (None, _) => gesture(click),
+                                (Some(_), true) => gesture(click).or_else(|| gesture(Click { key: None, ..click })),
+                                (Some(_), false) => gesture(Click { key: None, ..click }),
+                            };
+                            routing.active = action.map(|action| {
+                                let candidates = [click.normalized(layout), click, Click { key: None, ..click }];
+                                (action, candidates.into_iter().find(|candidate| mouse[action as usize].contains(candidate)).unwrap_or(click))
+                            });
                             routing.active.map(|(action, _)| Route::View(action)).or_else(|| {
                                 // Keep unassigned primary/secondary buttons from still using the old tool
-                                (raw.mods.is_none() && matches!(raw.button, Primary | Secondary)).then_some(Route::Consume)
+                                (click.mods.is_none() && matches!(click.button, Button::Primary | Button::Secondary)).then_some(Route::Consume)
                             })
                         };
                         *slot = route;

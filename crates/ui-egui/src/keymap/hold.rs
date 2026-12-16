@@ -24,7 +24,12 @@ impl Hold {
         Binding { id, group: "Viewport", label, default }
     }
 
+    /// The chord the hold has before the user changes it.
+    pub(super) fn default_chord(self, platform: craft::keymap::Platform) -> Option<craft::keymap::Chord> {
+        super::default_for(&self.binding(), platform).and_then(super::parse)
+    }
+
     pub(super) fn keys(map: &craft::keymap::Keymap) -> [Vec<craft::keymap::Chord>; Self::ALL.len()] {
-        Self::ALL.map(|action| map.bindings(&CommandRef::new(action.binding().id)).iter().map(|binding| binding.trigger.chord).collect())
+        Self::ALL.map(|action| map.bindings(&CommandRef::new(action.binding().id)).iter().filter_map(|binding| binding.trigger.chord()).collect())
     }
 }

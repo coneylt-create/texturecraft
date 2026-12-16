@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::{Arc, OnceLock};
 
-use craft::keymap::{Active, Chord, CommandDef, CommandRef, ConflictKind, KeyInput, Layout, Lookup, Mods, Overrides, Platform, Scope, Scopes, Trigger};
+use craft::keymap::{Active, Chord, Click, CommandDef, CommandRef, ConflictKind, KeyInput, Layout, Lookup, Mods, Overrides, Platform, Scope, Scopes, Trigger};
 use craft::ui::runtime::commands::{AppCatalog, ChromeCommand, CommandSet as _, NavCommand, QuitCommand};
 use craft::ui::shell::ScreenModeCommands;
 use egui::{Key, KeyboardShortcut, Modifiers};
@@ -27,7 +27,6 @@ pub(crate) use mouse::Mouse;
 pub(crate) use routing::in_input_order;
 mod shortcut_list_entry;
 
-use button::Button;
 use shortcut_list_entry::ShortcutListEntry;
 
 pub type Keymap = BTreeMap<String, String>;
@@ -218,7 +217,7 @@ pub fn shortcut<'a>(keymap: &'a Keymap, b: &'a Binding) -> Option<&'a str> {
 
 fn shortcut_for<'a>(keymap: &'a Keymap, b: &Binding, platform: Platform) -> Option<&'a str> {
     match keymap.get(b.id) {
-        Some(s) => s.lines().next(),
+        Some(s) => s.lines().find(|line| !is_click(line)),
         None => default_for(b, platform),
     }
 }
@@ -251,15 +250,26 @@ fn crate_text(text: &str) -> String {
 /// [`parse`] reads it back to the same chord.
 fn app_text(text: &str) -> String {
     let Ok(binding) = craft::keymap::Binding::parse(text) else { return text.to_owned() };
-    let chord = binding.trigger.chord;
-    let mut out = String::new();
-    for (held, name) in [(chord.mods.cmd, "Ctrl+"), (chord.mods.ctrl, "Control+"), (chord.mods.shift, "Shift+"), (chord.mods.alt, "Alt+")] {
+    let click = binding.trigger.as_click();
+    let (mods, key) = match (click, binding.trigger.chord()) {
+        (Some(click), _) => (click.mods, click.key.map(|key| key.to_egui().name())),
+        (None, Some(chord)) => (chord.mods, Some(chord.to_egui_shortcut().logical_key.name())),
+        (None, None) => return text.to_owned(),
+    };
+    let mut parts = Vec::new();
+    for (held, name) in [(mods.cmd, "Ctrl"), (mods.ctrl, "Control"), (mods.shift, "Shift"), (mods.alt, "Alt")] {
         if held {
-            out.push_str(name);
+            parts.push(name);
         }
     }
-    out.push_str(chord.to_egui_shortcut().logical_key.name());
-    out
+    parts.extend(key);
+    parts.extend(click.map(|click| click.button.name()));
+    parts.join("+")
+}
+
+/// Whether a stored line is a click (`Shift+K+MMB`), not a key.
+fn is_click(text: &str) -> bool {
+    Click::parse(&crate_text(text)).is_ok()
 }
 
 /// Read "Ctrl+Shift+E" notation.
@@ -345,6 +355,12 @@ fn yields_to_saved(id: &str) -> bool {
 /// app scope inside its instance. A default that yields to the stored shortcuts (`yields_to_saved`) and an
 /// alternate default are left out while a stored shortcut of another item holds their chord.
 pub(crate) fn catalog(stored: &Overrides, platform: Platform) -> Vec<CommandDef> {
+    // The stencil's mouse gestures follow its hold key
+    let hold = Hold::Stencil;
+    let stencil: Vec<Chord> = match stored.get(hold.binding().id) {
+        Some(texts) => texts.iter().filter_map(|text| Chord::parse(text).ok()).collect(),
+        None => hold.default_chord(platform).into_iter().collect(),
+    };
     bindings()
         .iter()
         .map(|binding| {
@@ -369,6 +385,7 @@ pub(crate) fn catalog(stored: &Overrides, platform: Platform) -> Vec<CommandDef>
 
             command
         })
+        .chain(Mouse::ALL.map(|gesture| gesture.command(platform, &stencil)))
         .collect()
 }
 
@@ -396,20 +413,16 @@ pub(crate) fn current_id(id: &str) -> &str {
     RETIRED_IDS.iter().find(|(retired, _)| *retired == id).map_or(id, |(_, current)| *current)
 }
 
-/// The stored keyboard shortcuts as craft-keymap overrides (no line = no shortcut). The mouse lines of an entry and
-/// the `mouse.*` gestures are not keys: [`Mouse::resolve`] and [`Bindings`] read them. An entry under a retired id
-/// counts for its current id, unless the keymap also holds one under the current id.
+/// The stored shortcuts, keys and mouse clicks, as craft-keymap overrides (no line = no shortcut). An entry under a
+/// retired id counts for its current id, unless the keymap also holds one under the current id.
 fn stored_overrides(keymap: &Keymap) -> Overrides {
     let mut out = Overrides::new();
     for (id, text) in keymap {
-        if id.starts_with("mouse.") {
-            continue;
-        }
         let current = current_id(id);
         if current != id && keymap.contains_key(current) {
             continue;
         }
-        let texts = text.lines().filter(|line| Button::parse(line, Platform::Mac).is_none()).map(override_text).collect();
+        let texts = text.lines().map(override_text).collect();
 
         // The shared keymap enforces its storage limits here
         let _ = out.insert(current, texts);
@@ -453,41 +466,34 @@ pub(crate) fn resolved(keymap: &Keymap, platform: Platform) -> craft::keymap::Ke
 }
 
 /// Writes the shortcuts of `keymap`, as the shortcuts dialog edited it, back into the stored
-/// shortcuts `draft` (the inverse of [`resolved`]): an item without an override gets its default
-/// (no entry), an empty override is "" and a binding is its text in the app's notation. Only the
-/// items whose shortcuts changed are written, so an entry nobody touched keeps its stored text. The dialog edits
-/// keys only: an entry's mouse lines stay, after its keys (its default key when the dialog reset it).
+/// shortcuts `draft` (the inverse of [`resolved`]): an item without an override has none stored (its defaults), an
+/// empty override is "" and each binding, key or click, is a line in the app's notation. Only the items whose
+/// shortcuts changed are written, so an entry nobody touched keeps its stored text.
 pub(crate) fn stored_from(keymap: &craft::keymap::Keymap, draft: &mut Keymap) {
     let before = stored_overrides(draft);
     let after = keymap.overrides();
-    let platform = keymap.platform();
-    for binding in bindings() {
-        let edited = after.get(binding.id);
-        if edited == before.get(binding.id) {
+    for id in bindings().iter().map(|binding| binding.id).chain(Mouse::ALL.into_iter().map(Mouse::id)) {
+        let edited = after.get(id);
+        if edited == before.get(id) {
             continue;
         }
 
-        for (retired, _) in RETIRED_IDS.iter().filter(|(_, current)| *current == binding.id) {
+        for (retired, _) in RETIRED_IDS.iter().filter(|(_, current)| *current == id) {
             draft.remove(*retired);
         }
-        let buttons: Vec<String> = draft
-            .get(binding.id)
-            .map(|text| text.lines().filter(|line| Button::parse(line, platform).is_some()).map(str::to_owned).collect())
-            .unwrap_or_default();
-        let keys: Vec<String> = match edited {
-            None if buttons.is_empty() => {
-                draft.remove(binding.id);
-                continue;
+        match edited {
+            None => {
+                draft.remove(id);
             }
-            None => default_for(binding, platform).map(str::to_owned).into_iter().collect(),
-            Some(texts) => texts.iter().map(|text| app_text(text)).collect(),
-        };
-        draft.insert(binding.id.to_owned(), keys.into_iter().chain(buttons).collect::<Vec<_>>().join("\n"));
+            Some(texts) => {
+                draft.insert(id.to_owned(), texts.iter().map(|text| app_text(text)).collect::<Vec<_>>().join("\n"));
+            }
+        }
     }
 }
 
 /// The resolved keymap of the stored shortcuts, what the runtime's key stage receives, the viewports' mouse gestures
-/// and hold keys, and the mouse buttons bound to commands, built together from the same inputs: the stored shortcuts,
+/// and hold keys, and the clicks bound to commands, built together from the same inputs: the stored shortcuts,
 /// the platform and the interface language.
 pub struct Bindings {
     stored: Keymap,
@@ -495,10 +501,8 @@ pub struct Bindings {
     map: craft::keymap::Keymap,
     overrides: Arc<Overrides>,
     catalog: Option<AppCatalog>,
-    mouse: [Vec<Button>; Mouse::ALL.len()],
+    mouse: [Vec<Click>; Mouse::ALL.len()],
     holds: [Vec<Chord>; Hold::ALL.len()],
-    /// The mouse buttons bound to commands, with the command each runs.
-    commands: Vec<(Button, &'static str)>,
     routing: routing::Routing,
     layout: Layout,
     conflicts: OnceLock<BTreeMap<&'static str, &'static Binding>>,
@@ -531,20 +535,11 @@ impl Bindings {
 
         let map = keymap_of(commands, stored, platform);
         let holds = Hold::keys(&map);
-        let mut mouse = Mouse::resolve(keymap, platform, &holds[Hold::Stencil as usize]);
-        let mut buttons = Vec::new();
-        for binding in bindings() {
-            let Some(text) = keymap.get(binding.id) else { continue };
-            for button in text.lines().filter_map(|key| Button::parse(key, platform)) {
-                if button.is_plain_left() {
-                    // A previous recorder could move the only paint gesture to a command
-                    if mouse.iter().all(|gestures| !gestures.contains(&button)) {
-                        mouse[Mouse::Tool as usize].push(button);
-                    }
-                } else {
-                    buttons.push((button, binding.id));
-                }
-            }
+        let mut mouse = Mouse::resolve(&map);
+        // A saved plain left click bound to a command cannot take painting away: the paint gesture keeps it
+        let plain = Click::new(Mods::NONE, craft::keymap::Button::Primary);
+        if mouse.iter().all(|clicks| !clicks.contains(&plain)) && matches!(map.lookup_click(&Layout::new(), plain, &Active::NONE), Lookup::Run(_)) {
+            mouse[Mouse::Tool as usize].push(plain);
         }
 
         Bindings {
@@ -555,7 +550,6 @@ impl Bindings {
             catalog,
             mouse,
             holds,
-            commands: buttons,
             routing: routing::Routing::default(),
             layout: Layout::new(),
             conflicts: OnceLock::new(),
@@ -592,16 +586,17 @@ impl Bindings {
     pub(crate) fn mouse(&self, action: Mouse, held: egui::Modifiers) -> bool {
         let platform = self.map.platform();
         let mods = Mods::from_egui(&held, platform);
-        if let Some((active, mut chord)) = self.routing.active {
+        if let Some((active, mut click)) = self.routing.active {
             // Only a plain tool drag can hand off to the camera when a modifier is pressed
-            if active == Mouse::Tool && chord.key.is_none() && chord.mods.is_none() && !mods.is_none() {
-                chord.button = active.spec(platform).2;
-                chord.mods = mods;
-                return self.mouse[action as usize].contains(&chord);
+            if active == Mouse::Tool && click.is_plain() && !mods.is_none() {
+                click.button = button::from_egui(active.spec(platform).2);
+                click.mods = mods;
+                return self.mouse[action as usize].contains(&click);
             }
             return active == action;
         }
-        self.mouse[action as usize].iter().any(|button| button.key.is_none() && button.mods == mods && button.button == action.spec(platform).2)
+        let delivered = button::from_egui(action.spec(platform).2);
+        self.mouse[action as usize].iter().any(|click| click.key.is_none() && click.mods == mods && click.button == delivered)
     }
 
     /// A drag keeps its delivered button across a tool-to-camera handoff. When a popup
@@ -612,15 +607,15 @@ impl Bindings {
             return self.mouse(Mouse::Translate, held).then(|| active.spec(platform).2);
         }
         let mods = Mods::from_egui(&held, platform);
-        self.mouse[Mouse::Translate as usize].iter().find(|button| button.key.is_none() && button.mods == mods).map(|button| button.button)
+        self.mouse[Mouse::Translate as usize].iter().find(|click| click.key.is_none() && click.mods == mods).and_then(|click| button::to_egui(click.button))
     }
 
     pub(crate) fn stencil_action(&self, shift: bool) -> Option<Mouse> {
-        let (active, mut chord) = self.routing.active?;
-        if matches!(active, Mouse::StencilRotate | Mouse::StencilSnap) && shift != chord.mods.shift {
-            chord.mods.shift = shift;
+        let (active, mut click) = self.routing.active?;
+        if matches!(active, Mouse::StencilRotate | Mouse::StencilSnap) && shift != click.mods.shift {
+            click.mods.shift = shift;
             let other = if active == Mouse::StencilSnap { Mouse::StencilRotate } else { Mouse::StencilSnap };
-            if self.mouse[other as usize].contains(&chord.normalized(&self.layout)) {
+            if self.mouse[other as usize].contains(&click.normalized(&self.layout)) {
                 return Some(other);
             }
         }
@@ -679,7 +674,7 @@ impl Bindings {
         }
 
         // The reserved keys of paused computation and animation count against every key of the item
-        self.map.bindings(&CommandRef::new(b.id)).iter().find_map(|key| reserved_by(key.trigger.chord))
+        self.map.bindings(&CommandRef::new(b.id)).iter().find_map(|key| key.trigger.chord().and_then(reserved_by))
     }
 }
 
@@ -787,41 +782,21 @@ pub(crate) fn follow(edited: &mut Bindings, keymap: &Keymap, ctx: &egui::Context
     edited.sync(keymap, craft::keymap::egui::platform(ctx));
 }
 
-/// The mouse gestures and hold keys of the viewports, as (gesture, what it does) rows for the
-/// shortcuts dialog, with the default shortcuts.
-pub fn fixed_gestures() -> Vec<(String, String)> {
-    gestures(&Keymap::new(), Platform::current())
-}
-
-/// The mouse gestures and hold keys of the viewports with `keymap`'s shortcuts, from the same bindings the viewports
-/// read, as (gesture, what it does) rows.
-pub(crate) fn gestures(keymap: &Keymap, platform: Platform) -> Vec<(String, String)> {
+/// The viewports' gestures that are not clicks the dialog edits, as (gesture, what it does) rows: the wheel, the hold
+/// keys that combine with a click, and the path tool's keys.
+pub(crate) fn fixed_gestures(keymap: &Keymap, platform: Platform) -> Vec<(String, String)> {
+    let map = resolved(keymap, platform);
     let held = |action: Hold| {
         shortcut_of_for(keymap, action.binding().id, platform).map(|key| display_for(key, platform)).unwrap_or_else(|| Cow::Borrowed(tr("Unassigned")))
     };
     let clone = held(Hold::CloneSource);
     let mac = platform.is_mac();
-    let mouse = |action: Mouse| action.describe(keymap, platform);
-    let left = mouse(Mouse::Tool);
-    let right = mouse(Mouse::Context);
-    let mut rows = vec![
-        (mouse(Mouse::Rotate), tr("Orbit").into()),
-        (mouse(Mouse::SnapRotate), tr("Camera snap rotate").into()),
-        (right, tr("Orbit (3D view)").into()),
-        (mouse(Mouse::Translate), tr("Pan").into()),
+    let left = Mouse::Tool.describe(&map);
+    let mut rows: Vec<(String, String)> = vec![
         (tr("Wheel").into(), tr("Zoom").into()),
-        (mouse(Mouse::Zoom), tr("Zoom").into()),
-        (mouse(Mouse::TextureSet), tr("Select the texture set under the cursor").into()),
-        (mouse(Mouse::Focus), tr("Focus on the point under the cursor").into()),
-        (mouse(Mouse::Environment), tr("Turn the environment light (3D view)").into()),
-        (left.clone(), tr("Paint with the current tool").into()),
-        (mouse(Mouse::Line), tr("Paint a straight line from where the last stroke ended").into()),
-        (mouse(Mouse::SnapLine), tr("Draw snapped straight lines").into()),
         (tr("Shift + wheel").into(), tr("Brush size").into()),
         (tr(if mac { "Command + wheel" } else { "Ctrl + wheel" }).into(), tr("Brush size (wheel up smaller, down larger)").into()),
-        (mouse(Mouse::Size), tr("Brush size (left/right) and hardness (up/down)").into()),
-        (mouse(Mouse::Flow), tr("Brush flow (left/right) and angle (up/down)").into()),
-        (trf("Shift + {button}", &[("button", &mouse(Mouse::Size))]), tr("Brush size and hardness in fine steps").into()),
+        (trf("Shift + {button}", &[("button", &Mouse::Size.describe(&map))]), tr("Brush size and hardness in fine steps").into()),
         (trf("{key} + {button}", &[("key", &clone), ("button", &left)]), tr("Clone: pick the point to copy from").into()),
         (held(Hold::IgnoreStencil).into_owned(), tr("Ignore stencil for the next brush stroke").into()),
         (held(Hold::Resume).into_owned(), tr("Continue from the previous stroke").into()),
@@ -833,9 +808,6 @@ pub(crate) fn gestures(keymap: &Keymap, platform: Platform) -> Vec<(String, Stri
         ("Esc".into(), tr("Cancel the stroke").into()),
         (tr("Esc (Path tool)").into(), tr("Path: cancel it").into()),
     ];
-    for action in Mouse::ALL.into_iter().filter(|action| action.stencil()) {
-        rows.push((mouse(action), tr(action.spec(platform).1).into()));
-    }
     if let Some(pick) = shortcut_of_for(keymap, "ui.pickLayer", platform) {
         rows.push((trf("{key} + {button}", &[("key", &display_for(pick, platform)), ("button", &left)]), tr("Select the layer under the cursor").into()));
     }
@@ -909,7 +881,7 @@ mod tests {
     #[test]
     fn tool_handoff_and_stencil_snap_follow_the_initiating_chord() {
         let mut keys = bindings_for(&Keymap::from([("mouse.tool".into(), "Alt+K+LMB\nLMB".into())]));
-        let start = |action, text| (action, Button::parse(text, Platform::Windows).unwrap());
+        let start = |action, text: &str| (action, Click::parse(&crate_text(text)).unwrap().effective(Platform::Windows));
         keys.routing.active = Some(start(Mouse::Tool, "Alt+K+LMB"));
         assert!(keys.mouse(Mouse::Tool, Modifiers::ALT));
         assert!(!keys.mouse(Mouse::Rotate, Modifiers::ALT));
@@ -991,17 +963,32 @@ mod tests {
     }
 
     #[test]
-    fn the_shortcuts_dialog_writes_back_every_alternative_and_keeps_the_mouse_lines() {
+    fn the_shortcuts_dialog_writes_back_every_alternative_keys_and_clicks() {
         let platform = Platform::Windows;
         let mut edited = Overrides::new();
-        assert!(edited.insert("file.save", vec!["F7".to_owned(), "F8".to_owned()]));
+        assert!(edited.insert("file.save", vec!["F7".to_owned(), "F8".to_owned(), "Shift+LMB".to_owned()]));
         let map = keymap_of(catalog(&edited, platform), edited, platform);
 
-        let mut draft = Keymap::from([("file.save".into(), "Shift+LMB".into())]);
+        let mut draft = Keymap::new();
         stored_from(&map, &mut draft);
 
         let lines: Vec<&str> = draft["file.save"].lines().collect();
-        assert_eq!(lines, ["F7", "F8", "Shift+LMB"], "the keys come first, the mouse line stays");
+        assert_eq!(lines, ["F7", "F8", "Shift+LMB"]);
+    }
+
+    #[test]
+    fn a_stored_click_replaces_the_default_click_of_a_gesture() {
+        let click = |keymap: &Keymap, click: Click| match resolved(keymap, Platform::Windows).lookup_click(&Layout::new(), click, &Active::NONE) {
+            Lookup::Run(command) => Some(command.id),
+            _ => None,
+        };
+        let shift_left = Click::new(Mods::SHIFT, craft::keymap::Button::Primary);
+        let shift_middle = Click::new(Mods::SHIFT, craft::keymap::Button::Middle);
+        assert_eq!(click(&Keymap::new(), shift_left).as_deref(), Some("mouse.line"));
+
+        let keymap = Keymap::from([("mouse.line".into(), "Shift+MMB".into())]);
+        assert_eq!(click(&keymap, shift_middle).as_deref(), Some("mouse.line"));
+        assert_ne!(click(&keymap, shift_left).as_deref(), Some("mouse.line"), "the default click is gone");
     }
 
     #[test]
