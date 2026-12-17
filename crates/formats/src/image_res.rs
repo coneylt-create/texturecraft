@@ -1,6 +1,8 @@
 //! Decoding imported image resources (fills, alphas, stencils).
 
-use craft_image_codecs::{ChannelLayout, CodecError, DecodeOptions, EncodeOptions, Format, Image, Limits, PngCompression, PngDecodeRows, SampleType};
+use craft_image_codecs::{
+    ChannelLayout, CodecError, DecodeOptions, DecodeWarning, EncodeOptions, Format, Image, Limits, PngCompression, PngDecodeRows, SampleType,
+};
 
 use crate::{FormatError, MAX_IMAGE_SIZE, Result};
 
@@ -54,11 +56,13 @@ impl SharedTiff {
             return None;
         }
 
+        // The first directory, as the `image` decoder opens for every other TIFF
+        let page = 0;
         let info = craft_image_codecs::tiff_info(bytes).ok()?;
-        let page = info.default_page()?;
         let found = info.pages.get(page)?;
-        // Only unsigned integer samples: those are the ones `append_pixels` converts
-        if found.sample_format != 1 || !(1..=16).contains(&found.bits_per_sample) {
+        // Only unsigned integer samples (the ones `append_pixels` converts) and a readable size;
+        // anything else stays on the `image` decoder, which reports it
+        if found.sample_format != 1 || !(1..=16).contains(&found.bits_per_sample) || found.width == 0 || found.height == 0 {
             return None;
         }
 
@@ -87,6 +91,11 @@ impl SharedTiff {
         crate::guard("image", || {
             let options = DecodeOptions { limits, keep_orientation: true };
             let image = craft_image_codecs::decode_tiff_page(bytes, self.page, &options).map_err(codec_error)?;
+            // The codec fills in pixel data a damaged file is missing; refuse it as the other paths do
+            if image.warnings.iter().any(|warning| matches!(warning, DecodeWarning::Truncated { .. })) {
+                return Err(crate::malformed("image", "the TIFF's pixel data is cut short"));
+            }
+
             let mut rgba = Vec::new();
             rgba.try_reserve_exact(texels).map_err(|error| FormatError::TooLarge(error.to_string()))?;
             append_pixels(&mut rgba, image.data(), image.layout(), image.sample_type()).map_err(codec_error)?;
@@ -436,7 +445,8 @@ fn gray16_image(width: u32, height: u32, values: impl Iterator<Item = f32>) -> R
 mod tests {
     use super::*;
 
-    /// An uncompressed little-endian TIFF of one row in one strip, every tag of type SHORT
+    /// An uncompressed little-endian TIFF of one row in one strip, every tag of type SHORT; a tag in
+    /// `more` replaces the one given here
     fn one_row_tiff(photometric: u16, samples: u16, pixels: &[u8], more: &[(u16, &[u16])]) -> Vec<u8> {
         let width = u16::try_from(pixels.len()).unwrap() / samples;
         let mut tags = vec![
@@ -450,6 +460,7 @@ mod tests {
             (278, vec![1]),
             (279, vec![u16::try_from(pixels.len()).unwrap()]),
         ];
+        tags.retain(|(tag, _)| more.iter().all(|(replaced, _)| replaced != tag));
         tags.extend(more.iter().map(|&(tag, values)| (tag, values.to_vec())));
         tags.sort_by_key(|&(tag, _)| tag);
 
@@ -509,6 +520,10 @@ mod tests {
             assert!(matches!(decode_image_within(&tiff, 1), Err(FormatError::TooLarge(_))));
             assert!(decode_image(&tiff[..tiff.len() - 8]).is_err());
         }
+
+        // A second row whose strip lies past the end of the file: the codec would fill it in
+        let missing_row = one_row_tiff(3, 1, &[1, 0], &[(257, &[2]), (273, &[8, 60_000]), (279, &[2, 2]), (320, &color_map)]);
+        assert!(matches!(decode_image(&missing_row), Err(FormatError::Malformed { .. })));
 
         // Float samples stay on the image decoder, which refuses them before decoding any pixel
         let float_gray_alpha = one_row_tiff(1, 2, &[0; 4], &[(338, &[2]), (339, &[3, 3])]);
