@@ -181,14 +181,8 @@ impl RawMesh {
     }
 
     /// Fan-triangulate polygon `corners` (vertex indices) into `material`'s triangles in `part`,
-    /// remembering the diagonals so wireframes can show the polygon. Polygons of more than
-    /// [`MAX_FAN_CORNERS`] corners are split into a strip instead ([`RawMesh::strip_polygon`]).
+    /// remembering the diagonals so wireframes can show the polygon.
     pub fn polygon(&mut self, material: &str, part: &str, corners: &[u32]) {
-        if corners.len() > MAX_FAN_CORNERS {
-            self.strip_polygon(material, part, corners);
-            return;
-        }
-
         let Some((&first, rest)) = corners.split_first() else { return };
         let group = self.group(material, part);
         for w in rest.windows(2) {
@@ -198,47 +192,7 @@ impl RawMesh {
             self.diagonals.insert((first.min(v), first.max(v)));
         }
     }
-
-    /// Split polygon `corners` into a strip that zigzags from its first and last corners towards
-    /// the middle: like a fan triangle, each triangle joins two neighbouring corners to one across
-    /// the polygon, but no corner joins more than four triangles. Each triangle lists its corners in
-    /// polygon order, so it faces the same way as a fan triangle.
-    fn strip_polygon(&mut self, material: &str, part: &str, corners: &[u32]) {
-        let Some(last) = corners.len().checked_sub(1) else { return };
-
-        // An edge between corner positions that are not neighbours is a diagonal
-        let is_side = |from: usize, to: usize| to - from == 1 || (from, to) == (0, last);
-        let (mut low, mut high) = (0, last);
-        let mut from_low = true;
-        let mut diagonals = Vec::new();
-        let group = self.group(material, part);
-        while high - low >= 2 {
-            let triangle = if from_low { [low, low + 1, high] } else { [low, high - 1, high] };
-            if from_low {
-                low += 1;
-            } else {
-                high -= 1;
-            }
-            from_low = !from_low;
-
-            let [Some(&a), Some(&b), Some(&c)] = triangle.map(|position| corners.get(position)) else { continue };
-            group.extend_from_slice(&[a, b, c]);
-            let [first, middle, end] = triangle;
-            for (from, to, v, w) in [(first, middle, a, b), (middle, end, b, c), (first, end, a, c)] {
-                if !is_side(from, to) {
-                    diagonals.push((v.min(w), v.max(w)));
-                }
-            }
-        }
-        self.diagonals.extend(diagonals);
-    }
 }
-
-/// The most corners a polygon is fan-split into triangles around its first corner. Above it,
-/// [`RawMesh::strip_polygon`] keeps tangent generation fast: MikkTSpace takes time in the square
-/// of the triangles that share a corner (32,000 corners: about 20 s). Up to it, polygons keep the
-/// fan they always had, so UV layouts saved per triangle corner still line up on reopen.
-const MAX_FAN_CORNERS: usize = 256;
 
 /// One polygon corner of a scene format (FBX, COLLADA), already in world space.
 #[derive(Clone, Copy)]
