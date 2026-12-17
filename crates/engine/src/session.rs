@@ -14,6 +14,7 @@ use texturecraft_texel::TILE;
 
 pub use crate::display_padding::DisplayPadding;
 use crate::fill_mode::FillMode;
+use crate::shader_settings::ShaderSettings;
 pub use crate::stencil_look::StencilLook;
 use crate::{EngineError, Result};
 
@@ -37,6 +38,15 @@ pub struct Document {
     pub(crate) painted_regions: BTreeMap<usize, crate::bake::PaintedRegion>,
     /// Increasing stack identities shared across edits, including mesh reimports
     pub(crate) set_origins: Arc<[u64]>,
+}
+
+impl Document {
+    /// Restore a layer or paint snapshot without rolling back either settings panel
+    pub(crate) fn swap_content(&mut self, snapshot: &mut Self) {
+        std::mem::swap(self, snapshot);
+        // Invalidation compares the displaced document against the restored one. Both use the live display
+        self.project.display.clone_from(&snapshot.project.display);
+    }
 }
 
 mod display_stroke_end;
@@ -610,6 +620,8 @@ pub struct Session {
     pub caches: Vec<SetCache>,
     pub(crate) undo: VecDeque<(String, Document)>,
     pub(crate) redo: Vec<(String, Document)>,
+    pub(crate) shader_undo: VecDeque<ShaderSettings>,
+    pub(crate) shader_redo: Vec<ShaderSettings>,
     /// New undo steps so far: it moves even when a full history keeps its length
     steps_added: u64,
     /// Set by [`crate::execute`] from a command's `merge` param: its edits continue the previous
@@ -626,6 +638,7 @@ pub struct Session {
     /// Counts only while the selected layer is the one they were picked with (see [`Session::selected_layers`]).
     pub(crate) multi: BTreeMap<usize, crate::layer_selection::MultiSelection>,
     pub target: StackTarget,
+    pub(crate) selected_effect_group: Option<crate::effect_selection::EffectSelection>,
     pub camera: OrbitCamera,
     pub(crate) selected_camera_name: Option<String>,
     pub view: ViewMode,
@@ -641,8 +654,10 @@ pub struct Session {
     pub viewport: Vec2,
     pub(crate) stroke: Option<ActiveStroke>,
     pub(crate) display_stroke_end: Option<DisplayStrokeEnd>,
-    /// Layer clipboard: a document snapshot and the copied layer (or effect).
+    /// Snapshot and first copied layer or effect. Further rows follow in stack order.
     pub clipboard: Option<(Document, LayerId)>,
+    /// Additional rows in the same snapshot, in paste order.
+    pub(crate) clipboard_rest: Vec<LayerId>,
     /// Channel blending copied from an effect (see [`crate::effect_blending_cmds`])
     pub blending_clipboard: Option<crate::effect_blending_cmds::CopiedBlending>,
     /// Mask copied from a layer (see [`crate::mask_clipboard`])
@@ -748,6 +763,8 @@ impl Session {
             caches,
             undo: VecDeque::new(),
             redo: Vec::new(),
+            shader_undo: VecDeque::new(),
+            shader_redo: Vec::new(),
             steps_added: 0,
             merge_edits: false,
             tool: ToolState::default(),
@@ -756,6 +773,7 @@ impl Session {
             cache_previous: None,
             selected,
             multi: BTreeMap::new(),
+            selected_effect_group: None,
             target: StackTarget::Content,
             camera,
             selected_camera_name: None,
@@ -768,6 +786,7 @@ impl Session {
             stroke: None,
             display_stroke_end: None,
             clipboard: None,
+            clipboard_rest: Vec::new(),
             blending_clipboard: None,
             mask_clipboard: None,
             images: Default::default(),
@@ -1183,9 +1202,9 @@ impl Session {
             )
         };
         for (texture_set_index, cache) in self.caches.iter_mut().enumerate() {
-            // AO mixing changes the packed display tiles and the GPU program
-            let ao_mixing = |document: &Document| document.project.texture_sets.get(texture_set_index).map(|set| set.ao_mixing);
-            if ao_mixing(previous_document) != ao_mixing(&self.doc) {
+            // Both mixing modes change the packed display tiles and the GPU program
+            let mixing = |document: &Document| document.project.texture_sets.get(texture_set_index).map(|set| (set.ao_mixing, set.normal_mixing));
+            if mixing(previous_document) != mixing(&self.doc) {
                 cache.material_revision = cache.material_revision.wrapping_add(1);
                 cache.upload.extend(texturecraft_compose::all_tiles(cache.size.0, cache.size.1));
             }
@@ -1302,6 +1321,11 @@ impl Session {
         for c in &mut self.caches {
             c.invalidate_all();
         }
+    }
+
+    /// The generation of saved data, independent of viewport and tool changes.
+    pub fn saved_data_revision(&self) -> u64 {
+        self.save_revision
     }
 
     /// Mark saved data changed without invalidating the texture sets.
@@ -1456,6 +1480,16 @@ impl Session {
             return Err(error);
         }
 
+        // Undo dropped the blend's mask target along with the overlay. Restore it only
+        // if that layer is still selected, leaving a selection made after Undo alone.
+        if label == crate::fill_material_cmds::BLEND_LABEL
+            && let Some(id) = self.selected_layer()
+            && !current.project.layers.contains_key(&id)
+            && self.doc.project.layers.get(&id).is_some_and(|layer| layer.mask.is_some())
+        {
+            self.target = StackTarget::Mask;
+        }
+
         self.forget_replaced_images(&current);
         self.undo.push_back((label.clone(), current));
         self.sync_images();
@@ -1465,9 +1499,9 @@ impl Session {
 
     /// Exchange a history snapshot with the live document, preserving both on failure.
     fn switch_document(&mut self, snapshot: &mut Document) -> Result<()> {
-        std::mem::swap(&mut self.doc, snapshot);
+        self.doc.swap_content(snapshot);
         if let Err(error) = self.after_history(snapshot) {
-            std::mem::swap(&mut self.doc, snapshot);
+            self.doc.swap_content(snapshot);
             return Err(error);
         }
 
@@ -1486,6 +1520,7 @@ impl Session {
 
         // Layers picked together belong to the stack they were picked in
         self.multi.clear();
+        self.selected_effect_group = None;
 
         // An undone add or duplicate takes the selected effect away
         if let StackTarget::Effect(effect_id) = self.target
@@ -1552,15 +1587,24 @@ impl Session {
     /// Points tool images at a resource's name on this side of an undone or redone rename
     fn follow_renamed_resources(&mut self, other: &Document) {
         let names: Vec<String> = self.tool_images_mut().map(|name| name.clone()).collect();
-        let renames: Vec<(String, String)> = names
-            .into_iter()
-            .filter(|name| !self.doc.resources.contains_key(name))
-            .filter_map(|name| {
-                let bytes = other.resources.get(&name)?;
-                let to = self.doc.resources.iter().find(|(_, here)| Arc::ptr_eq(here, bytes)).map(|(here, _)| here.clone())?;
-                Some((name, to))
-            })
-            .collect();
+        let renamed = |name: &str| {
+            let bytes = other.resources.get(name)?;
+            self.doc.resources.iter().find(|(_, here)| Arc::ptr_eq(here, bytes)).map(|(here, _)| here.clone())
+        };
+        let display = &mut self.doc.project.display;
+        // Only a history step that removes the image should break the link to a future reimport
+        if let Some(name) = display.environment_resource()
+            && other.resources.contains_key(name)
+            && !self.doc.resources.contains_key(name)
+        {
+            display.environment = renamed(name).map_or_else(
+                || texturecraft_core::project::DisplaySettings::default().environment,
+                |to| format!("{}{to}", texturecraft_core::project::ENV_RESOURCE_PREFIX),
+            );
+        }
+
+        let renames: Vec<(String, String)> =
+            names.into_iter().filter(|name| !self.doc.resources.contains_key(name)).filter_map(|name| renamed(&name).map(|to| (name, to))).collect();
 
         for (name, to) in renames {
             for tool_image in self.tool_images_mut().filter(|tool_image| **tool_image == name) {
