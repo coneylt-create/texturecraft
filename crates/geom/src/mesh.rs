@@ -844,11 +844,18 @@ mod tests {
             assert!(t.truncate().dot(Vec3::X) > 0.99, "{t:?}");
         }
 
-        // An automatic unwrap gives each chart's piece of the fan its own first corner
-        let mut unwrapped = fan_polygon(4096);
-        unwrapped.uvs.clear();
-        crate::unwrap::auto_unwrap(&mut unwrapped, 2.0, 1024).unwrap();
-        assert!(most_tangent_faces_at_a_corner(&unwrapped) <= most_tangent_faces_at_a_corner(&wide));
+        // An automatic unwrap gives each chart its own copy of the vertices: here the fan's second
+        // half, whose first triangle then continues no run and is marked as a middle one
+        let mut split = fan_polygon(4096);
+        let copies = u32::try_from(split.positions.len()).unwrap();
+        split.positions.extend_from_within(..);
+        split.normals.extend_from_within(..);
+        split.uvs.extend_from_within(..);
+        let second_half = split.triangle_count() / 2 * 3;
+        for index in &mut split.indices[second_half..] {
+            *index += copies;
+        }
+        assert!(most_tangent_faces_at_a_corner(&split) <= most_tangent_faces_at_a_corner(&wide));
     }
 
     #[test]
