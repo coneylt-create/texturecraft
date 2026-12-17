@@ -14,7 +14,7 @@ pub fn specs() -> Vec<CommandSpec> {
         "Lasso fill",
         ["Tools"],
         None,
-        "{points?: [[x,y],...] viewport pixels on the visible surface | uvPoints?: [[u,v],...] texture coordinates of the 2D view, viewport?: [w,h]} — fills the inside of the loop (closed back to its first point, at least three points) with the current brush's colour or material on the selected layer or mask, antialiased and respecting masks and selection, as one undo step; the selected tool stays as it is",
+        "{points?: [[x,y],...] viewport pixels on the visible surface | uvPoints?: [[u,v],...] texture coordinates of the 2D view, viewport?: [w,h]} — fills the inside of the loop (closed back to its first point, at least three points) with the current brush's colour or material on the selected layer or mask, antialiased and respecting masks and selection, as one undo step; the selected tool stays as it is; unavailable during a brush stroke or while editing the Quick Mask",
         always,
         lasso_fill
     )]

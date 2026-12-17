@@ -1352,6 +1352,13 @@ impl Session {
     /// `points` are viewport pixels over the visible surface, or texture coordinates in the 2D view.
     pub(crate) fn lasso_fill_loop(&mut self, points: Vec<Vec2>, uv: bool, viewport: Vec2) -> Result<usize> {
         self.refuse_while_baking()?;
+        // A brush stroke owns its pre-stroke document snapshot until it ends.
+        if self.stroke_active() {
+            return Err(EngineError::Other("finish the active brush stroke before filling a lasso".into()));
+        }
+        if self.quick_mask.editing {
+            return Err(EngineError::Other("finish editing the Quick Mask before filling a lasso".into()));
+        }
         if points.len() < MIN_LASSO_POINTS {
             return Err(EngineError::Other("a lasso fill needs at least three points".into()));
         }
