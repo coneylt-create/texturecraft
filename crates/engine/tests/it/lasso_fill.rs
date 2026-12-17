@@ -1,32 +1,15 @@
 //! The lasso fill command: a freehand loop fills its inside with the brush's colour, respects masks and is one undo step
 
 use serde_json::{Value, json};
-use texturecraft_engine::core::{Channel, LayerId};
+use texturecraft_engine::core::LayerId;
 use texturecraft_engine::geom::glam::Vec2;
 use texturecraft_engine::geom::primitives;
 use texturecraft_engine::{Session, execute};
 
-const RES: f32 = 256.0;
+use crate::red_paint::{red_at, red_session, red_uv, set_red};
 
 fn session() -> Session {
-    let mut s = Session::new_project("t", primitives::sphere(1.0, 48, 24), "builtin:test", None, 256).unwrap();
-    s.viewport = Vec2::new(400.0, 400.0);
-    s.camera.yaw = 0.0;
-    s.camera.pitch = 0.0;
-    s.update();
-    execute(&mut s, "tool.material", &json!({"channel": "baseColor", "color": [1.0, 0.0, 0.0]})).unwrap();
-    s
-}
-
-fn red_uv(s: &Session, u: f32, v: f32) -> bool {
-    let c = s.caches[0].composite.value(Channel::BaseColor, (u * RES) as u32, (v * RES) as u32);
-    c[0] > 0.85 && c[1] < 0.15
-}
-
-/// Is the surface under a viewport point painted red?
-fn red_at(s: &Session, x: f32, y: f32) -> bool {
-    let hit = s.pick(Vec2::new(x, y), s.viewport).unwrap();
-    red_uv(s, hit.uv.x, hit.uv.y)
+    red_session(primitives::sphere(1.0, 48, 24))
 }
 
 #[test]
@@ -83,7 +66,7 @@ fn lasso_fill_respects_a_layer_mask() {
     let before = mask_values(&s);
     assert_eq!(before, (u16::MAX, 0), "only the inner square was painted in the mask");
     execute(&mut s, "layer.select", &json!({"layer": layer})).unwrap();
-    execute(&mut s, "tool.material", &json!({"channel": "baseColor", "color": [1.0, 0.0, 0.0]})).unwrap();
+    set_red(&mut s);
     execute(&mut s, "tool.lassoFill", &json!({"uvPoints": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]})).unwrap();
     s.update();
 

@@ -1330,7 +1330,7 @@ impl Session {
 
         // Fit the curve in display space so it follows handles across tile seams
         let mut points = points;
-        let layout = self.doc.project.texture_sets.get(self.ts()).filter(|_| uv).map(|set| set.block_scales()).unwrap_or_default();
+        let layout = self.display_layout(uv);
         for p in &mut points {
             *p = Vec2::from_array(layout.view_uv(p.to_array(), p.to_array()));
         }
@@ -1346,6 +1346,11 @@ impl Session {
         }
 
         Ok(json!({ "tiles": self.stroke_uv_points(&curve)? }))
+    }
+
+    /// The tile layout texture coordinates are mapped through for the Path tool and lasso fills, so seams are crossed in display space
+    fn display_layout(&self, uv: bool) -> texturecraft_core::BlockScales {
+        self.doc.project.texture_sets.get(self.ts()).filter(|_| uv).map(|set| set.block_scales()).unwrap_or_default()
     }
 
     /// Fill a freehand loop with the brush's colour or material in one undo step (the `tool.lassoFill` command).
@@ -1364,7 +1369,7 @@ impl Session {
         }
 
         // The loop is drawn over the layout the Path tool uses, so seams between tiles are crossed in display space
-        let layout = self.doc.project.texture_sets.get(self.ts()).filter(|_| uv).map(|set| set.block_scales()).unwrap_or_default();
+        let layout = self.display_layout(uv);
         let polygon: Vec<Vec2> = points
             .into_iter()
             .map(|point| {
