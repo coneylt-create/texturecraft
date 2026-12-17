@@ -337,6 +337,61 @@ fn polygons_keep_their_edges_for_the_wireframe() {
     assert_eq!(tris.wire_edges()[0].len(), 5);
 }
 
+/// One flat round face of `corners` corners, like a CAD cylinder cap, with or without a UV per corner
+fn round_face(corners: u32, with_uvs: bool) -> String {
+    let mut obj: String = (0..corners)
+        .map(|k| {
+            let angle = std::f32::consts::TAU * k as f32 / corners as f32;
+            format!("v {} {} 0\n", angle.cos(), angle.sin())
+        })
+        .collect();
+    obj += if with_uvs { "vt 0 0\nf" } else { "f" };
+    for k in 1..=corners {
+        obj += &if with_uvs { format!(" {k}/1") } else { format!(" {k}") };
+    }
+    obj + "\n"
+}
+
+/// The most triangles of `m` that share one vertex
+fn most_triangles_at_a_corner(m: &Mesh) -> u32 {
+    let mut triangles_at = vec![0u32; m.vertex_count()];
+    for &i in &m.indices {
+        triangles_at[i as usize] += 1;
+    }
+    triangles_at.into_iter().max().unwrap_or(0)
+}
+
+#[test]
+fn a_polygon_with_thousands_of_corners_shares_each_corner_among_few_triangles() {
+    // On so fine a rim, a triangle of three neighbouring corners is flat in f32 and loses its UV area
+    let unwrapped = import_mesh_bytes("cap.obj", round_face(16384, false).as_bytes()).unwrap().report;
+    assert!(
+        unwrapped.zero_area_uv_triangles * 100 < unwrapped.triangles,
+        "{} of {} triangles lost their UV area",
+        unwrapped.zero_area_uv_triangles,
+        unwrapped.triangles
+    );
+
+    // Tangent generation slows with the square of the triangles meeting at one corner
+    let corners = 4096;
+    let m = import_mesh_bytes("cap.obj", round_face(corners, true).as_bytes()).unwrap().mesh;
+    let half = import_mesh_bytes("cap.obj", round_face(corners / 2, true).as_bytes()).unwrap().mesh;
+
+    assert_eq!(most_triangles_at_a_corner(&m), most_triangles_at_a_corner(&half), "no corner gathers more triangles as the polygon grows");
+    assert_eq!(m.triangle_count(), corners as usize - 2);
+    assert_eq!(m.wire_edges()[0].len(), corners as usize, "the wireframe shows the outline only");
+    for t in 0..m.triangle_count() {
+        let [a, b, c] = m.tri(t).unwrap().map(|i| m.positions[i]);
+        assert!((b - a).cross(c - a).z > 0.0, "triangle {t} faces the polygon's way");
+    }
+
+    // Small polygons keep the fan, so UV layouts saved per triangle corner still line up
+    let hexagon = "v 1 0 0\nv 0.5 0.9 0\nv -0.5 0.9 0\nv -1 0 0\nv -0.5 -0.9 0\nv 0.5 -0.9 0\nvt 0 0\nf 1/1 2/1 3/1 4/1 5/1 6/1\n";
+    let m = import_mesh_bytes("hexagon.obj", hexagon.as_bytes()).unwrap().mesh;
+    let first = m.indices[0];
+    assert!(m.indices.chunks(3).all(|t| t[0] == first));
+}
+
 #[test]
 fn imported_quads_get_quad_tangents() {
     // A non-planar OBJ quad with sheared UVs: the importer keeps the quad for MikkTSpace, so its
