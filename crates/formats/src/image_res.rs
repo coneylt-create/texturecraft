@@ -57,7 +57,12 @@ impl SharedTiff {
         let info = craft_image_codecs::tiff_info(bytes).ok()?;
         let page = info.default_page()?;
         let found = info.pages.get(page)?;
-        let sample_bytes = u64::from(found.bits_per_sample.div_ceil(8).clamp(1, 2));
+        // Only unsigned integer samples: those are the ones `append_pixels` converts
+        if found.sample_format != 1 || !(1..=16).contains(&found.bits_per_sample) {
+            return None;
+        }
+
+        let sample_bytes = u64::from(found.bits_per_sample.div_ceil(8));
         let native_bytes = match (found.photometric, found.samples_per_pixel) {
             (Some(3), _) => 3 * 2,
             (Some(0 | 1), 2) => 2 * sample_bytes,
@@ -504,6 +509,10 @@ mod tests {
             assert!(matches!(decode_image_within(&tiff, 1), Err(FormatError::TooLarge(_))));
             assert!(decode_image(&tiff[..tiff.len() - 8]).is_err());
         }
+
+        // Float samples stay on the image decoder, which refuses them before decoding any pixel
+        let float_gray_alpha = one_row_tiff(1, 2, &[0; 4], &[(338, &[2]), (339, &[3, 3])]);
+        assert!(SharedTiff::of(&float_gray_alpha).is_none());
     }
 
     #[test]
