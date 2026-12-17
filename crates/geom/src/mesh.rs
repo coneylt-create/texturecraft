@@ -399,6 +399,7 @@ impl Mesh {
         let corner = |position: usize| corners.get(position).copied().unwrap_or(0);
         let (mut low, mut high) = (0, last);
         let mut from_low = true;
+        let mut strip = Vec::with_capacity(count);
         while high - low >= 2 {
             let [a, b, c] = if from_low { [low, low + 1, high] } else { [low, high - 1, high] };
             if from_low {
@@ -407,7 +408,24 @@ impl Mesh {
                 high -= 1;
             }
             from_low = !from_low;
-            faces.push(TangentFace { corners: [corner(a), corner(b), corner(c), 0], count: 3 });
+            strip.push(TangentFace { corners: [corner(a), corner(b), corner(c), 0], count: 3 });
+        }
+
+        // MikkTSpace fails when every face it gets is degenerate, as `compute_tangents` checks of
+        // the triangles. A strip can be all degenerate when the fan is not (corners that repeat
+        // two positions), so it is used only when one of its faces is not; else the fan stays.
+        let position = |corner: u32| self.positions.get(corner as usize);
+        let degenerate = |face: &TangentFace| {
+            let [a, b, c] = [0, 1, 2].map(|k| position(face.corners[k]));
+            a == b || a == c || b == c
+        };
+        if strip.iter().all(degenerate) {
+            faces.extend((t..t + count).map(|t| {
+                let c = |k: usize| self.indices.get(t * 3 + k).copied().unwrap_or(0);
+                TangentFace { corners: [c(0), c(1), c(2), 0], count: 3 }
+            }));
+        } else {
+            faces.extend(strip);
         }
     }
 
@@ -1097,6 +1115,16 @@ mod tests {
         plain.diagonals.clear();
         plain.compute_tangents();
         assert_eq!(m.tangents, plain.tangents);
+
+        // A long fan whose corners after the first alternate between two positions: every fan
+        // triangle has area, every strip face would not
+        let mut m = fan_polygon(258);
+        let (a, b) = (m.positions[1], m.positions[2]);
+        for (i, p) in m.positions.iter_mut().enumerate().skip(1) {
+            *p = if i % 2 == 1 { a } else { b };
+        }
+        m.compute_tangents();
+        assert!(m.tangents.iter().all(|t| t.is_finite()), "{:?}", m.tangents);
     }
 
     #[test]
