@@ -1716,6 +1716,7 @@ fn fill_params_of_the_wrong_kind_or_name_are_refused_not_ignored() {
         json!({"metallic": [1]}),
         json!({"height": "0.5"}),
         json!({"opacity": [0.5]}),
+        json!({"opacity": 1e39}),
         json!({"color": [0.2, 0.4, 0.6, 0.8]}),
         json!({"rougness": 0.9}),
         json!({"metalic": 1.0}),

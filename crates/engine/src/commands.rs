@@ -289,7 +289,10 @@ pub(crate) fn f32p(p: &Value, key: &str) -> Option<f32> {
 pub(crate) fn f32_param(cmd: &str, p: &Value, key: &str) -> Result<Option<f32>> {
     match p.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(v) => v.as_f64().map(|v| v as f32).filter(|v| v.is_finite()).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a number"))),
+        Some(v) => {
+            let number = v.as_f64().ok_or_else(|| bad(cmd, format!("`{key}` must be a number")))?;
+            Some(number as f32).filter(|n| n.is_finite()).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` is too large ({number})")))
+        }
     }
 }
 
