@@ -1150,7 +1150,7 @@ mod tests {
         };
         let faces = mesh.tangent_faces();
         if faces.is_empty() {
-            return mesh.indices.chunks_exact(3).filter(|corners| flat(corners)).count();
+            return mesh.indices.as_chunks::<3>().0.iter().filter(|corners| flat(corners.as_slice())).count();
         }
         faces.iter().filter(|face| face.count == 3 && flat(&face.corners[..3])).count()
     }
