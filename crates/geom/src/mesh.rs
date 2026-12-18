@@ -412,9 +412,9 @@ impl Mesh {
             strip.push(TangentFace { corners: [corner(a), corner(b), corner(c), 0], count: 3 });
         }
 
-        // Faces whose corners share a position, which MikkTSpace sets aside:
-        // - each one costs a search of the whole mesh, against the fan's corners squared
-        // - a strip needs one face with area, or MikkTSpace fails (corners repeating two positions)
+        // Faces whose corners share a position, which MikkTSpace sets aside
+        // - Each costs a search of the whole mesh, weighed against the fan's triangles squared
+        // - A strip needs one face with area, or MikkTSpace fails (corners repeating two positions)
         let fan_corners = |triangle: usize| [0, 1, 2].map(|k| self.indices.get(triangle * 3 + k).copied().unwrap_or(0));
         let flat = |corners: [u32; 3]| {
             let [a, b, c] = corners.map(|corner| self.positions.get(corner as usize));
@@ -1127,8 +1127,9 @@ mod tests {
         plain.compute_tangents();
         assert_eq!(m.tangents, plain.tangents);
 
-        // Long fans whose corners after the first alternate between two positions: every fan
-        // triangle has area, every strip face (even corner count) or all but one (odd) has none
+        // Long fans whose corners after the first alternate between two positions
+        // - Every fan triangle has area
+        // - No strip face has area for an even corner count, one does for an odd count
         let alternating = |corners: u32| {
             let mut m = fan_polygon(corners);
             let (a, b) = (m.positions[1], m.positions[2]);
