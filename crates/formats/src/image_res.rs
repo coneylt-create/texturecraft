@@ -511,6 +511,7 @@ mod tests {
 
             assert_eq!((decoded.width, decoded.height), (2, 1));
             assert!(decoded.srgb);
+            assert_eq!(decoded.rgba.len(), expected.len());
             for (texel, want) in decoded.rgba.iter().zip(expected) {
                 assert!(texel.iter().zip(want).all(|(got, want)| (got - want).abs() < 1e-3), "{texel:?} is not {want:?}");
             }
