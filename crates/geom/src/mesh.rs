@@ -333,7 +333,8 @@ impl Mesh {
 
     /// The faces MikkTSpace sees: each importer quad (a fan pair marked in [`Mesh::diagonals`])
     /// as one four-corner face, like Blender hands it over, each importer fan of more than
-    /// [`MAX_TANGENT_FAN`] triangles as a strip, and every other triangle as a triangle. Smaller
+    /// [`MAX_TANGENT_FAN`] triangles as a strip (unless its faces without area would cost more
+    /// than the fan, [`Mesh::push_strip`]), and every other triangle as a triangle. Smaller
     /// polygons stay fan triangles. The vertex and index buffers are untouched; only tangent
     /// generation looks at the quads and strips.
     fn tangent_faces(&self) -> Vec<TangentFace> {
@@ -411,25 +412,24 @@ impl Mesh {
             strip.push(TangentFace { corners: [corner(a), corner(b), corner(c), 0], count: 3 });
         }
 
-        // A face whose corners share a position is one MikkTSpace sets aside and then matches
-        // against the rest of the mesh, at a cost that grows with the whole mesh: a strip can have
-        // many such faces where the fan has none (corners that repeat two positions), which would
-        // cost far more than the strip saves, and none of its faces may have area at all, which
-        // MikkTSpace does not survive. So the strip is used only when it has no more of them.
-        let fan = |t: usize| [0, 1, 2].map(|k| self.indices.get(t * 3 + k).copied().unwrap_or(0));
+        // Faces whose corners share a position, which MikkTSpace sets aside:
+        // - each one costs a search of the whole mesh, against the fan's corners squared
+        // - a strip needs one face with area, or MikkTSpace fails (corners repeating two positions)
+        let fan_corners = |triangle: usize| [0, 1, 2].map(|k| self.indices.get(triangle * 3 + k).copied().unwrap_or(0));
         let flat = |corners: [u32; 3]| {
             let [a, b, c] = corners.map(|corner| self.positions.get(corner as usize));
             a == b || a == c || b == c
         };
         let flat_in_strip = strip.iter().filter(|face| flat([face.corners[0], face.corners[1], face.corners[2]])).count();
-        let flat_in_fan = (t..t + count).filter(|&t| flat(fan(t))).count();
-        if flat_in_strip > flat_in_fan {
-            faces.extend((t..t + count).map(|t| {
-                let [a, b, c] = fan(t);
+        let searches = (flat_in_strip as u64).saturating_mul((self.indices.len() / 3) as u64);
+        let use_strip = flat_in_strip == 0 || (flat_in_strip < strip.len() && searches <= (count as u64).saturating_mul(count as u64));
+        if use_strip {
+            faces.extend(strip);
+        } else {
+            faces.extend((t..t + count).map(|triangle| {
+                let [a, b, c] = fan_corners(triangle);
                 TangentFace { corners: [a, b, c, 0], count: 3 }
             }));
-        } else {
-            faces.extend(strip);
         }
     }
 
@@ -1128,18 +1128,50 @@ mod tests {
         assert_eq!(m.tangents, plain.tangents);
 
         // Long fans whose corners after the first alternate between two positions: every fan
-        // triangle has area, while every strip face (an even corner count) or all but the first
-        // (odd) would not. MikkTSpace gets no more faces without area than the fan has.
-        for corners in [258, 259] {
+        // triangle has area, every strip face (even corner count) or all but one (odd) has none
+        let alternating = |corners: u32| {
             let mut m = fan_polygon(corners);
             let (a, b) = (m.positions[1], m.positions[2]);
             for (i, p) in m.positions.iter_mut().enumerate().skip(1) {
                 *p = if i % 2 == 1 { a } else { b };
             }
-            assert_eq!(faces_without_area(&m), 0, "{corners} corners");
-            m.compute_tangents();
-            assert!(m.tangents.iter().all(|t| t.is_finite()), "{:?}", m.tangents);
+            m
+        };
+        // An all-flat strip would crash MikkTSpace
+        let mut m = alternating(258);
+        assert_eq!(faces_without_area(&m), 0);
+        m.compute_tangents();
+        assert!(m.tangents.iter().all(|t| t.is_finite()), "{:?}", m.tangents);
+
+        // Beside many other triangles, each flat strip face costs a search of all of them
+        let mut m = alternating(259);
+        let grid = m.positions.len() as u32;
+        for y in 0..60u16 {
+            for x in 0..60u16 {
+                m.positions.push(Vec3::new(f32::from(x) + 10.0, f32::from(y), 0.0));
+                m.normals.push(Vec3::Z);
+                m.uvs.push(Vec2::new(f32::from(x), f32::from(y)));
+            }
         }
+        for k in 0..59 * 59u32 {
+            let c = grid + k / 59 * 60 + k % 59;
+            m.indices.extend([c, c + 1, c + 61, c, c + 61, c + 60]);
+            m.diagonals.extend([0, 0]);
+        }
+        assert_eq!(faces_without_area(&m), 0);
+        m.compute_tangents();
+        assert!(m.tangents.iter().all(|t| t.is_finite()));
+    }
+
+    #[test]
+    fn a_few_coincident_corners_keep_a_long_fan_a_strip() {
+        // The last corner on the second: the strip's first faces have no area, the fan's all do
+        let round = fan_polygon(2048);
+        let mut pinched = fan_polygon(4096);
+        let last = pinched.positions.len() - 1;
+        pinched.positions[last] = pinched.positions[1];
+        assert!(faces_without_area(&pinched) > 0);
+        assert!(most_tangent_faces_at_a_corner(&pinched) <= most_tangent_faces_at_a_corner(&round));
     }
 
     /// Faces MikkTSpace would get whose corners share a position
