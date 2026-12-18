@@ -296,6 +296,14 @@ pub(crate) fn f32_param(cmd: &str, p: &Value, key: &str) -> Result<Option<f32>> 
     }
 }
 
+/// A text param that is refused, not ignored, when it is given as anything but a string.
+pub(crate) fn str_param<'a>(cmd: &str, p: &'a Value, key: &str) -> Result<Option<&'a str>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_str().map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a string"))),
+    }
+}
+
 /// Refuses keys of `p` that are not in `known` (`merge` is every command's), so a misspelt one is not ignored.
 pub(crate) fn refuse_unknown_keys(cmd: &str, p: &Value, known: &[&str]) -> Result<()> {
     let Some(given) = p.as_object() else { return Ok(()) };
