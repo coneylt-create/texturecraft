@@ -435,6 +435,90 @@ fn a_2d_dab_on_the_cube_paints_the_opposite_face() {
     assert!(!red_at_uv(&session, uv_hit(&session, Vec3::new(0.3, 5.0, 0.2), Vec3::NEG_Y)), "not on the top face");
 }
 
+/// A quad's corners in space, and the texture coordinate of its first corner; the UVs run along +U and +V from there
+type PlacedQuad = ([Vec3; 4], Vec2);
+
+/// Side of each quad of [`quads`] in the texture
+const QUAD_UV_SIDE: f32 = 0.2;
+
+/// Separate quads, each its own UV island, with flat normals
+fn quads(placed: &[PlacedQuad]) -> Mesh {
+    let (mut positions, mut uvs, mut indices, mut normals) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (corners, place) in placed {
+        let first = positions.len() as u32;
+        let normal = (corners[1] - corners[0]).cross(corners[3] - corners[0]).normalize();
+        positions.extend(corners);
+        normals.extend([normal; 4]);
+        uvs.extend([Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|corner| *place + corner * QUAD_UV_SIDE));
+        indices.extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
+    }
+    Mesh::from_parts(positions, Some(normals), uvs, indices, "quads").unwrap()
+}
+
+/// Which quads of `placed` have red paint
+fn painted_quads(session: &Session, placed: &[PlacedQuad]) -> Vec<bool> {
+    let side = (QUAD_UV_SIDE * TEXTURE_SIZE) as u32;
+    let painted =
+        |place: &Vec2| (0..side * side).any(|index| red_at_uv(session, *place + Vec2::new((index % side) as f32, (index / side) as f32) / TEXTURE_SIZE));
+    placed.iter().map(|(_, place)| painted(place)).collect()
+}
+
+#[test]
+fn a_2d_dab_on_a_double_sided_part_paints_the_same_side_of_its_mirror_part() {
+    // Both sides of a card on the right, facing +Z and -Z at the same position, then both sides of its mirror image
+    let card = |low: f32, high: f32| [Vec3::new(low, 0.0, 0.0), Vec3::new(high, 0.0, 0.0), Vec3::new(high, 1.0, 0.0), Vec3::new(low, 1.0, 0.0)];
+    let turned = |[a, b, c, d]: [Vec3; 4]| [b, a, d, c];
+    let placed = [
+        (card(1.0, 2.0), Vec2::new(0.1, 0.1)),
+        (turned(card(1.0, 2.0)), Vec2::new(0.6, 0.1)),
+        (card(-2.0, -1.0), Vec2::new(0.1, 0.6)),
+        (turned(card(-2.0, -1.0)), Vec2::new(0.6, 0.6)),
+    ];
+
+    // Whichever side the search meets first, one of the two would land wrong by position alone
+    for (source, expected) in [(0, [true, false, true, false]), (1, [false, true, false, true])] {
+        let mut session = session(quads(&placed));
+        execute(&mut session, "tool.brush", &json!({"size": 3, "symmetryX": true})).unwrap();
+
+        dab_uv(&mut session, placed[source].1 + Vec2::splat(QUAD_UV_SIDE * 0.5));
+
+        assert_eq!(painted_quads(&session, &placed), expected, "a dab on quad {source}");
+    }
+}
+
+#[test]
+fn a_2d_dab_beside_a_seam_keeps_its_copy_on_the_matching_island() {
+    // A wall and a roof meet at a seam on the right; on the left the seam lies a little lower and nearer
+    let folded = |sign: f32, seam: Vec3| {
+        let depth = Vec3::Z;
+        let (foot, eave) = (Vec3::new(sign * 2.0, 0.0, 0.0), Vec3::new(sign, 1.0, 0.0));
+        let (wall, roof) = ([foot, foot + depth, seam + depth, seam], [seam, seam + depth, eave + depth, eave]);
+
+        // The mirror image has the opposite winding, so it keeps facing out
+        let turned = |[a, b, c, d]: [Vec3; 4]| [b, a, d, c];
+        if sign > 0.0 { (turned(wall), turned(roof)) } else { (wall, roof) }
+    };
+    let (right_wall, right_roof) = folded(1.0, Vec3::new(2.0, 1.0, 0.0));
+    let (left_wall, left_roof) = folded(-1.0, Vec3::new(-1.97, 0.97, 0.0));
+    let placed = [(right_wall, Vec2::new(0.1, 0.1)), (right_roof, Vec2::new(0.6, 0.1)), (left_wall, Vec2::new(0.1, 0.6)), (left_roof, Vec2::new(0.6, 0.6))];
+
+    // The wall's seam is its far V edge, the roof's its near one; the corner touches a second edge
+    let inset = 0.01 * QUAD_UV_SIDE;
+    let (middle, far) = (0.5 * QUAD_UV_SIDE, QUAD_UV_SIDE - inset);
+    for (source, at, expected) in [
+        (0, Vec2::new(middle, far), [true, false, true, false]),
+        (0, Vec2::new(inset, far), [true, false, true, false]),
+        (1, Vec2::new(middle, inset), [false, true, false, true]),
+    ] {
+        let mut session = session(quads(&placed));
+        execute(&mut session, "tool.brush", &json!({"size": 3, "symmetryX": true})).unwrap();
+
+        dab_uv(&mut session, placed[source].1 + at);
+
+        assert_eq!(painted_quads(&session, &placed), expected, "a dab on quad {source} at {at}");
+    }
+}
+
 #[test]
 fn a_2d_dab_with_four_radial_copies_paints_three_more() {
     let mut session = session(wall());
