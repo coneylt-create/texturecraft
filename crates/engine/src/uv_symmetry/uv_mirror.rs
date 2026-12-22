@@ -9,6 +9,9 @@ use super::frame::Frame;
 /// Points around a dab's rim that choose its copy's UV island: enough that most of those left in an island's corner lie clear of both edges
 const RIM_POINTS: usize = 16;
 
+/// Corner normals that add up to less than this cancel out: what is left is rounding, not a direction
+const CANCELLED_NORMAL: f32 = 1e-4;
+
 /// The mirror and radial maps of one stroke, applied to dabs through the mesh surface
 pub(crate) struct UvMirror<'a> {
     mesh: &'a Mesh,
@@ -102,7 +105,8 @@ impl<'a> UvMirror<'a> {
         self.bvh.nearest(target, reach, &faces_alike)
     }
 
-    /// The surface at points around the rim of a dab at `center`, those on the UV island of `triangle` only
+    /// The surface at points around the rim of a dab at `center`, those on the UV island of `triangle` only.
+    /// `radius` is the search radius along both axes, also where the texture is not square: a rim flatter than the search reaches picks the wrong island
     fn rim_on_island(&self, center: Vec2, radius: f32, triangle: u32) -> Vec<Frame> {
         let island = self.island_of(triangle);
         (0..RIM_POINTS)
@@ -118,10 +122,16 @@ impl<'a> UvMirror<'a> {
         self.islands.get_or_init(|| UvSeam::islands_of(self.mesh, self.material)).index_of(triangle)
     }
 
-    /// The direction `triangle` faces by its corners' shading normals, which the 3D brush goes by too
+    /// The direction `triangle` faces by its corners' shading normals, which the 3D brush goes by too, or by its winding where they cancel out
     fn normal_of(&self, triangle: u32) -> Option<Vec3> {
         let [a, b, c] = self.mesh.tri(triangle as usize)?;
-        Some(*self.mesh.normals.get(a)? + *self.mesh.normals.get(b)? + *self.mesh.normals.get(c)?)
+        let shading = *self.mesh.normals.get(a)? + *self.mesh.normals.get(b)? + *self.mesh.normals.get(c)?;
+        if shading.length_squared() > CANCELLED_NORMAL * CANCELLED_NORMAL {
+            return Some(shading);
+        }
+
+        let (pa, pb, pc) = (*self.mesh.positions.get(a)?, *self.mesh.positions.get(b)?, *self.mesh.positions.get(c)?);
+        Some((pb - pa).cross(pc - pa))
     }
 
     /// The surface under texture coordinate `uv`, `None` off the texture or where no triangle covers it

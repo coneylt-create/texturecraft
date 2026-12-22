@@ -592,3 +592,50 @@ fn a_2d_smudge_with_symmetry_drags_both_sides_alike_at_the_mirror_plane() {
         }
     }
 }
+
+#[test]
+fn a_2d_dab_keeps_its_copy_where_corner_normals_cancel_out() {
+    // Each triangle's corner normals point a third of a turn apart, so they add up to nothing
+    let card = |low: f32, high: f32| [Vec3::new(low, 0.0, 0.0), Vec3::new(high, 0.0, 0.0), Vec3::new(high, 1.0, 0.0), Vec3::new(low, 1.0, 0.0)];
+    let turned = |[a, b, c, d]: [Vec3; 4]| [b, a, d, c];
+    let placed = [
+        (card(1.0, 2.0), Vec2::new(0.1, 0.1)),
+        (turned(card(1.0, 2.0)), Vec2::new(0.6, 0.1)),
+        (card(-2.0, -1.0), Vec2::new(0.1, 0.6)),
+        (turned(card(-2.0, -1.0)), Vec2::new(0.6, 0.6)),
+    ];
+    let mut mesh = quads(&placed);
+    let thirds = [Vec3::X, Vec3::new(-0.5, 0.75_f32.sqrt(), 0.0), Vec3::new(-0.5, -(0.75_f32.sqrt()), 0.0)];
+    for corners in mesh.normals.chunks_exact_mut(4) {
+        corners.copy_from_slice(&[thirds[0], thirds[1], thirds[2], thirds[1]]);
+    }
+
+    for (source, expected) in [(0, [true, false, true, false]), (1, [false, true, false, true])] {
+        let mut session = session(mesh.clone());
+        execute(&mut session, "tool.brush", &json!({"size": 3, "symmetryX": true})).unwrap();
+
+        dab_uv(&mut session, placed[source].1 + Vec2::splat(QUAD_UV_SIDE * 0.5));
+
+        assert_eq!(painted_quads(&session, &placed), expected, "a dab on quad {source}");
+    }
+}
+
+#[test]
+fn the_uv_islands_a_2d_symmetry_stroke_keeps_count_as_geometry_memory() {
+    let mut session = session(wall());
+    let triangles = session.mesh.indices.len() / 3;
+    let uv = session.pick(Vec2::new(300.0, 200.0), session.viewport).unwrap().uv;
+    execute(&mut session, "tool.brush", &json!({"size": 1})).unwrap();
+    dab_uv(&mut session, uv);
+    let without = session.memory().geometry;
+    dab_uv(&mut session, uv);
+    assert_eq!(session.memory().geometry, without, "a stroke without symmetry keeps nothing more");
+
+    execute(&mut session, "tool.brush", &json!({"symmetryX": true})).unwrap();
+    dab_uv(&mut session, uv);
+
+    // Each triangle is in one group and in the map from triangles to groups
+    let least = triangles * (2 * size_of::<u32>() + size_of::<usize>());
+    let added = session.memory().geometry - without;
+    assert!(added >= least, "{added} bytes for {triangles} triangles, at least {least}");
+}

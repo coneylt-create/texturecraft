@@ -2033,6 +2033,7 @@ impl Session {
                     + c.gbuf.bary.capacity() * size_of::<[f32; 2]>()
                     + c.covered_tiles.capacity() * size_of::<(u32, u32)>()
                     + c.dilation.bytes()
+                    + c.islands.get().map_or(0, texturecraft_geom::TrianglePartition::bytes)
             })
             .sum();
         Memory { pixels: self.doc.pixels.bytes(), composites, cache: self.caches.iter().map(|c| c.below.bytes()).sum(), geometry }
