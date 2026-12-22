@@ -304,6 +304,11 @@ pub(crate) fn str_param<'a>(cmd: &str, p: &'a Value, key: &str) -> Result<Option
     }
 }
 
+/// Refuses params that are neither an object nor null: every lookup in them finds nothing, so a command would run with its defaults.
+pub(crate) fn refuse_non_object(cmd: &str, p: &Value) -> Result<()> {
+    if p.is_object() || p.is_null() { Ok(()) } else { Err(bad(cmd, "the parameters must be an object")) }
+}
+
 /// Refuses keys of `p` that are not in `known` (`merge` is every command's), so a misspelt one is not ignored.
 pub(crate) fn refuse_unknown_keys(cmd: &str, p: &Value, known: &[&str]) -> Result<()> {
     let Some(given) = p.as_object() else { return Ok(()) };

@@ -1733,6 +1733,12 @@ fn fill_params_of_the_wrong_kind_or_name_are_refused_not_ignored() {
     let err = execute(&mut s, "layer.add.fill", &json!({"opacity": 1e39})).unwrap_err().to_string();
     assert!(err.contains("is too large"), "a number past f32 is too large, not other than a number: {err}");
     assert!(execute(&mut s, "effect.add.fill", &json!({"target": "content", "roughness": "0.9"})).is_err(), "effect fills read the same params");
+    for params in [json!([]), json!([{"roughness": 0.9}]), json!("roughness"), json!(5), json!(true)] {
+        for command in ["layer.add.fill", "effect.add.fill"] {
+            let err = execute(&mut s, command, &params).expect_err(&format!("{command} {params}")).to_string();
+            assert!(err.contains("must be an object"), "{command} {params}: {err}");
+        }
+    }
     assert_eq!(execute(&mut s, "project.inspect", &Value::Null).unwrap().to_string(), before, "refused params add nothing");
     assert_eq!(s.revision, revision);
 

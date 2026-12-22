@@ -10,7 +10,7 @@ use texturecraft_paint::alphas::{self, LibraryAlpha};
 
 use crate::commands::{
     CommandSpec, always, bad, blend_param, boolp, channel_param, color_param, content_param, f32_param, f32p, has_layer, layer_param, normal_format_param,
-    refuse_unknown_keys, str_param, strp, u64p,
+    refuse_non_object, refuse_unknown_keys, str_param, strp, u64p,
 };
 use crate::layer_selection::{batch_param, ids_json};
 use crate::{EngineError, Result, Session, cmd, session::StackTarget};
@@ -202,6 +202,7 @@ pub(crate) fn fill_from(cmd: &str, p: &Value) -> Result<Fill> {
 }
 
 fn add_fill(s: &mut Session, p: &Value) -> Result<Value> {
+    refuse_non_object("layer.add.fill", p)?;
     refuse_unknown_keys("layer.add.fill", p, &ADD_FILL_KEYS)?;
     let ts = s.ts();
     let name = str_param("layer.add.fill", p, "name")?.map(str::to_string).unwrap_or_else(|| s.doc.project.next_layer_name(ts, "Fill layer"));
